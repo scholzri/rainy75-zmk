@@ -270,3 +270,15 @@ patches:
       ZMK Studio served on every transport (USB and BLE) instead of only the one of the
       selected output; RX claim against interleaving, responses over the transport of the
       last request, lock on a change of transport.
+
+  - path: zmk-src/0009-zmk-omit-reserved-positions-from-Studio.patch
+    sha256sum: e16022928237a71f8ee3b129fc8217b1455f7e7a7a649db284196339eaa37246
+    module: zmk-src
+    author: Xe-Persistent
+    email: Xe-Persistent@users.noreply.github.com
+    date: 2026-12-11
+    upstreamable: true
+    apply-command: git -c "user.name=rainy75 build" -c user.email=build@localhost am --3way
+    comments: >-
+      Omit zero-size slots from Studio layouts and translate binding reads and edits
+      consistently while retaining the original stored position indices.

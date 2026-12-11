@@ -8,7 +8,11 @@
 #include <physical_layouts.dtsi>
 
 / {
+#ifdef RAINY75_ANSI
+	model = "Wobkey Rainy 75 Pro ANSI";
+#else
 	model = "Wobkey Rainy 75 Pro ISO DE";
+#endif
 	compatible = "wobkey,rainy75";
 
 	aliases {
@@ -65,7 +69,11 @@
 
 	rainy75_layout: rainy75_layout {
 		compatible = "zmk,physical-layout";
+#ifdef RAINY75_ANSI
+		display-name = "Rainy 75 Pro ANSI";
+#else
 		display-name = "Rainy 75 Pro ISO";
+#endif
 		transform = <&default_transform>;
 
 		keys  //                     w   h    x    y     rot    rx    ry
@@ -112,7 +120,11 @@
 		    , <&key_physical_attrs 100 100 1065  210       0     0     0>  /* P */
 		    , <&key_physical_attrs 100 100 1165  210       0     0     0>  /* [ */
 		    , <&key_physical_attrs 100 100 1265  210       0     0     0>  /* ] */
+#ifdef RAINY75_ANSI
+		    , <&key_physical_attrs 150 100 1365  210       0     0     0>  /* Backslash */
+#else
 		    , <&key_physical_attrs 125 200 1385  210       0     0     0>  /* ISO Enter */
+#endif
 		    , <&key_physical_attrs 185 100    0  310       0     0     0>  /* CAPS */
 		    , <&key_physical_attrs 100 100  185  310       0     0     0>  /* A */
 		    , <&key_physical_attrs 100 100  285  310       0     0     0>  /* S */
@@ -125,11 +137,20 @@
 		    , <&key_physical_attrs 100 100  985  310       0     0     0>  /* L */
 		    , <&key_physical_attrs 100 100 1085  310       0     0     0>  /* ; */
 		    , <&key_physical_attrs 100 100 1185  310       0     0     0>  /* ' */
+#ifdef RAINY75_ANSI
+		    , <&key_physical_attrs 225 100 1285  310       0     0     0>  /* Enter */
+#else
 		    , <&key_physical_attrs 100 100 1285  310       0     0     0>  /* # */
+#endif
 		    , <&key_physical_attrs 100 100 1525  210       0     0     0>  /* PGUP */
 		    , <&key_physical_attrs 100 100 1525  310       0     0     0>  /* PGDN */
+#ifdef RAINY75_ANSI
+		    , <&key_physical_attrs 225 100    0  410       0     0     0>  /* Left Shift */
+		    , <&key_physical_attrs   0   0    0  410       0     0     0>  /* Keep the saved ISO-only slot */
+#else
 		    , <&key_physical_attrs 125 100    0  410       0     0     0>  /* LSFT */
 		    , <&key_physical_attrs 100 100  125  410       0     0     0>  /* <> */
+#endif
 		    , <&key_physical_attrs 100 100  225  410       0     0     0>  /* Z */
 		    , <&key_physical_attrs 100 100  325  410       0     0     0>  /* X */
 		    , <&key_physical_attrs 100 100  425  410       0     0     0>  /* C */
