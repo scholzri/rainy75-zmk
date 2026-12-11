@@ -1,0 +1,61 @@
+From 4740cfed4cdcd9493eb62a7dfc5895861383eb9b Mon Sep 17 00:00:00 2001
+From: Xe-Persistent <Xe-Persistent@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 22:02:22 +0800
+Subject: [PATCH] zmk: finish aligned B91 USB NKRO descriptors with a short
+ packet
+
+---
+ app/include/zmk/hid.h |  3 +++
+ app/src/usb_hid.c     | 18 +++++++++++++++++-
+ 2 files changed, 20 insertions(+), 1 deletion(-)
+
+diff --git a/app/include/zmk/hid.h b/app/include/zmk/hid.h
+index 962180e..4c5a324 100644
+--- a/app/include/zmk/hid.h
++++ b/app/include/zmk/hid.h
+@@ -102,6 +102,9 @@
+ #define HID_USAGE16_SINGLE(a) HID_USAGE16((a & 0xFF), ((a >> 8) & 0xFF))
+ 
+ static const uint8_t zmk_hid_report_desc[] = {
++#ifdef ZMK_USB_HID_PREFIX
++    ZMK_USB_HID_PREFIX,
++#endif
+     HID_USAGE_PAGE(HID_USAGE_GEN_DESKTOP),
+     HID_USAGE(HID_USAGE_GD_KEYBOARD),
+     HID_COLLECTION(HID_COLLECTION_APPLICATION),
+diff --git a/app/src/usb_hid.c b/app/src/usb_hid.c
+index 662b92a..6b92f3a 100644
+--- a/app/src/usb_hid.c
++++ b/app/src/usb_hid.c
+@@ -10,6 +10,13 @@
+ #include <zephyr/usb/usb_device.h>
+ #include <zephyr/usb/class/usb_hid.h>
+ 
++#if IS_ENABLED(CONFIG_USB_DC_B91) && IS_ENABLED(CONFIG_ZMK_HID_REPORT_TYPE_NKRO)
++/* The B91 control endpoint has a fixed eight-byte FIFO. A redundant Usage Page
++ * lets an aligned report descriptor finish with a short packet on Windows. */
++#define ZMK_USB_HID_PREFIX HID_USAGE_PAGE(HID_USAGE_GEN_DESKTOP)
++#define B91_CONTROL_PACKET_SIZE 8
++#endif
++
+ #include <zmk/usb.h>
+ #include <zmk/hid.h>
+ #include <zmk/keymap.h>
+@@ -253,7 +260,16 @@ static int zmk_usb_hid_init(void) {
+         return -EINVAL;
+     }
+ 
+-    usb_hid_register_device(hid_dev, zmk_hid_report_desc, sizeof(zmk_hid_report_desc), &ops);
++    const uint8_t *desc = zmk_hid_report_desc;
++    size_t size = sizeof(zmk_hid_report_desc);
++#ifdef ZMK_USB_HID_PREFIX
++    const size_t prefix_size = sizeof((const uint8_t[]){ZMK_USB_HID_PREFIX});
++    if ((size - prefix_size) % B91_CONTROL_PACKET_SIZE != 0) {
++        desc += prefix_size;
++        size -= prefix_size;
++    }
++#endif
++    usb_hid_register_device(hid_dev, desc, size, &ops);
+ 
+ #if IS_ENABLED(CONFIG_ZMK_USB_BOOT)
+     usb_hid_set_proto_code(hid_dev, HID_BOOT_IFACE_CODE_KEYBOARD);
