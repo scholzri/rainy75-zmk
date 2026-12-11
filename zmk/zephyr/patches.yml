@@ -270,3 +270,15 @@ patches:
       ZMK Studio served on every transport (USB and BLE) instead of only the one of the
       selected output; RX claim against interleaving, responses over the transport of the
       last request, lock on a change of transport.
+
+  - path: zmk-src/0010-zmk-b91-usb-nkro-short-packet.patch
+    sha256sum: 3c3c52234f5285ed67258ffbc745ea358b5ed80156d0f3c4fdcbdd0b1efe7fb9
+    module: zmk-src
+    author: Xe-Persistent
+    email: Xe-Persistent@users.noreply.github.com
+    date: 2026-12-11
+    upstreamable: false
+    apply-command: git -c "user.name=rainy75 build" -c user.email=build@localhost am --3way
+    comments: >-
+      Make an aligned B91 USB NKRO report descriptor end with a short packet.
+      Preserve the keyboard report format, the Bluetooth report map and USB HKRO.
