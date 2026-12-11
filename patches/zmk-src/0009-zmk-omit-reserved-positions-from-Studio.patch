@@ -1,0 +1,73 @@
+From 65a44341fde94f3ef267062f03f25ed422d9ffda Mon Sep 17 00:00:00 2001
+From: Xe-Persistent <Xe-Persistent@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 21:39:56 +0800
+Subject: [PATCH] zmk: keep reserved key positions out of Studio RPC
+
+---
+ app/src/studio/keymap_subsystem.c | 35 ++++++++++++++++++++++++++++++-
+ 1 file changed, 34 insertions(+), 1 deletion(-)
+
+diff --git a/app/src/studio/keymap_subsystem.c b/app/src/studio/keymap_subsystem.c
+index 1d51975..40951b3 100644
+--- a/app/src/studio/keymap_subsystem.c
++++ b/app/src/studio/keymap_subsystem.c
+@@ -23,10 +23,39 @@ ZMK_RPC_SUBSYSTEM(keymap)
+ #define KEYMAP_RESPONSE(type, ...) ZMK_RPC_RESPONSE(keymap, type, __VA_ARGS__)
+ #define KEYMAP_NOTIFICATION(type, ...) ZMK_RPC_NOTIFICATION(keymap, type, __VA_ARGS__)
+ 
++static const struct zmk_physical_layout *selected_layout(void) {
++    const struct zmk_physical_layout *const *layouts;
++    size_t count = zmk_physical_layouts_get_list(&layouts);
++    int selected = zmk_physical_layouts_get_selected();
++    return selected >= 0 && (size_t)selected < count ? layouts[selected] : NULL;
++}
++
++static bool reserved_position(const struct zmk_physical_layout *layout, size_t index) {
++    return layout && index < layout->keys_len && layout->keys[index].width == 0 &&
++           layout->keys[index].height == 0;
++}
++
++/* Studio numbers visible keys consecutively; scanning and storage keep their original indices. */
++static int binding_position(const struct zmk_physical_layout *layout, int32_t visible) {
++    if (visible < 0) {
++        return -EINVAL;
++    }
++    for (int pos = 0; pos < ZMK_KEYMAP_LEN; pos++) {
++        if (!reserved_position(layout, pos) && visible-- == 0) {
++            return pos;
++        }
++    }
++    return -EINVAL;
++}
++
+ static bool encode_layer_bindings(pb_ostream_t *stream, const pb_field_t *field, void *const *arg) {
+     const zmk_keymap_layer_id_t layer_id = *(uint8_t *)*arg;
++    const struct zmk_physical_layout *layout = selected_layout();
+ 
+     for (int b = 0; b < ZMK_KEYMAP_LEN; b++) {
++        if (reserved_position(layout, b)) {
++            continue;
++        }
+         const struct zmk_behavior_binding *binding =
+             zmk_keymap_get_layer_binding_at_idx(layer_id, b);
+ 
+@@ -151,7 +180,8 @@ zmk_studio_Response set_layer_binding(const zmk_studio_Request *req) {
+             zmk_keymap_SetLayerBindingResponse_SET_LAYER_BINDING_RESP_INVALID_PARAMETERS);
+     }
+ 
+-    ret = zmk_keymap_set_layer_binding_at_idx(set_req->layer_id, set_req->key_position, binding);
++    int pos = binding_position(selected_layout(), set_req->key_position);
++    ret = pos < 0 ? pos : zmk_keymap_set_layer_binding_at_idx(set_req->layer_id, pos, binding);
+ 
+     if (ret < 0) {
+         LOG_WRN("Setting the binding failed with %d", ret);
+@@ -266,6 +296,9 @@ static bool encode_layout_keys(pb_ostream_t *stream, const pb_field_t *field, vo
+     struct zmk_physical_layout *layout = (struct zmk_physical_layout *)*arg;
+ 
+     for (int kp = 0; kp < layout->keys_len; kp++) {
++        if (reserved_position(layout, kp)) {
++            continue;
++        }
+         const struct zmk_key_physical_attrs *layout_kp = &layout->keys[kp];
+ 
+         if (!pb_encode_tag_for_field(stream, field)) {
