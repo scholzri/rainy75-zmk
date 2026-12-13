@@ -55,6 +55,10 @@ uint8_t ll_conn_count(void) { return taken; }
 void ll_radio_adv_restore(void) { restores++; }
 static int adv_enters;
 void ll_radio_adv_enter(void) { adv_enters++; }
+#ifdef CONFIG_RAINY75_RF_24G
+static bool radio_paused;
+bool ll_radio_is_paused(void) { return radio_paused; }
+#endif
 /* flash window fakes: links always ready; the radio ends an advertising
  * channel on air like an RX timeout (ll_adv ignores it otherwise) */
 static int flash_aborts;
@@ -559,6 +563,75 @@ static void test_flash_window(void)
 	CHECK(ll_adv_enable(false) == LL_ST_SUCCESS);
 }
 
+#ifdef CONFIG_RAINY75_RF_24G
+/* 2.4 GHz coexistence: pause/resume keeps ZMK/Zephyr/OpenLL advertising state
+ * synchronized without calling bt_le_adv_stop() behind ZMK's back. */
+static void test_rf24g_pause_resume(void)
+{
+	struct ll_adv_params p = params(0, 7);
+	int tx0;
+
+	radio_paused = false;
+	taken = 0;
+	conn_is_active = false;
+	ll_adv_reset();
+	CHECK(ll_adv_set_params(&p) == LL_ST_SUCCESS);
+
+	/* 1. Active advertising paused before event -> resumes automatically */
+	CHECK(ll_adv_enable(true) == LL_ST_SUCCESS);
+	CHECK(ll_adv_is_enabled() && sched_cb != NULL);
+	ll_adv_on_radio_pause();
+	radio_paused = true;
+	CHECK(ll_adv_is_enabled());
+	CHECK(sched_cb == NULL);
+	radio_paused = false;
+	ll_adv_on_radio_resume();
+	CHECK(ll_adv_is_enabled() && sched_cb != NULL);
+	tx0 = txrx_calls;
+	fire_sched();
+	CHECK(txrx_calls == tx0 + 1 && radio_ch == 37);
+
+	/* 2. Pause mid-event (on air on ch 37): stale radio events must be ignored */
+	ll_adv_on_radio_pause();
+	radio_paused = true;
+	tx0 = txrx_calls;
+	ll_adv_radio_evt(LL_RADIO_RX_TIMEOUT, NULL, 0, 0);
+	CHECK(txrx_calls == tx0 && sched_cb == NULL);
+	/* Even a late arbiter start while paused must not transmit */
+	ll_adv_arb_start(2000);
+	CHECK(txrx_calls == tx0);
+	radio_paused = false;
+	ll_adv_on_radio_resume();
+	CHECK(sched_cb != NULL);
+	fire_sched();
+	CHECK(txrx_calls == tx0 + 1 && radio_ch == 37);
+	CHECK(ll_adv_enable(false) == LL_ST_SUCCESS);
+
+	/* 3. Disconnected while paused: async host ll_adv_enable(true) defers
+	 *    until resume without touching radio or scheduling while paused */
+	ll_adv_on_radio_pause();
+	radio_paused = true;
+	tx0 = txrx_calls;
+	CHECK(ll_adv_enable(true) == LL_ST_SUCCESS);
+	CHECK(ll_adv_is_enabled());
+	CHECK(sched_cb == NULL && txrx_calls == tx0);
+	radio_paused = false;
+	ll_adv_on_radio_resume();
+	CHECK(sched_cb != NULL);
+	fire_sched();
+	CHECK(txrx_calls == tx0 + 1 && radio_ch == 37);
+
+	/* 4. Host disables advertising while paused -> stays disabled on resume */
+	ll_adv_on_radio_pause();
+	radio_paused = true;
+	CHECK(ll_adv_enable(false) == LL_ST_SUCCESS);
+	CHECK(!ll_adv_is_enabled());
+	radio_paused = false;
+	ll_adv_on_radio_resume();
+	CHECK(!ll_adv_is_enabled() && sched_cb == NULL);
+}
+#endif
+
 int main(void)
 {
 	struct ll_adv_params p;
@@ -795,5 +868,8 @@ int main(void)
 	test_sliced();
 	test_own_random();
 	test_flash_window();
+#ifdef CONFIG_RAINY75_RF_24G
+	test_rf24g_pause_resume();
+#endif
 	DONE();
 }

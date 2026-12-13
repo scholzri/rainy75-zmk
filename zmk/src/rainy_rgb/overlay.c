@@ -144,7 +144,7 @@ void rrgb_overlay_bat_low_render(struct rrgb *px, uint16_t n, uint32_t tick, boo
 }
 
 bool rrgb_overlay_suppress_effect(uint32_t tick) {
-    return s_ble && rrgb_ble_suppress_effect(tick);
+    return (s_rf24g == RRGB_RF24G_OFF) && s_ble && rrgb_ble_suppress_effect(tick);
 }
 
 #define GAIN_OUT_STEP ((255 + RRGB_EFFECT_FADE_OUT_FRAMES - 1) / RRGB_EFFECT_FADE_OUT_FRAMES)
@@ -185,7 +185,8 @@ static bool rf24g_shown(uint32_t tick) {
 
 bool rrgb_overlay_active(uint32_t tick) {
     return caps_key_shown() || fn_overview() || (tick < s_bat_until) ||
-           (s_ble && rrgb_ble_active(tick)) || rf24g_shown(tick);
+           ((s_rf24g == RRGB_RF24G_OFF) && s_ble && rrgb_ble_active(tick)) ||
+           rf24g_shown(tick);
 }
 
 static void set_pos(struct rrgb *px, uint16_t n, uint8_t pos, struct rrgb c) {
@@ -228,10 +229,9 @@ void rrgb_overlay_render(struct rrgb *px, uint16_t n, uint32_t tick, uint8_t tin
             set_pos(px, n, (uint8_t)(BAT_SEG_FIRST + s), c);
         }
     }
-    /* 4. BLE status, LAST: F1..F4 replace the Fn white with the slot/output
-     * colours, and the passkey guidance wins over the battery gauge on the
-     * number row. It paints only the keys it owns. */
-    if (s_ble) {
+    /* 4. BLE status: suppressed while 2.4 GHz mode owns the radio so only the
+     *    active transport's key (F4 green) lights/blinks. */
+    if (s_ble && s_rf24g == RRGB_RF24G_OFF) {
         (void)rrgb_ble_render(px, n, tick);
     }
     /* 5. 2.4 GHz dongle status on F4: solid green when active (Fn held or

@@ -24,7 +24,6 @@
 
 #include <zmk/event_manager.h>
 #include <zmk/events/keycode_state_changed.h>
-#include <zmk/events/endpoint_changed.h>
 #include <zmk/hid.h>
 #include <zmk/hid_indicators.h>
 #include <zmk/endpoints.h>
@@ -34,6 +33,7 @@
 
 #include "b91_mac.h"
 #if IS_ENABLED(CONFIG_BT_HCI_B91_CTLR_OPEN)
+#include "ll_adv.h"
 #include "ll_radio.h"
 #include "ll_conn.h"
 #endif
@@ -81,7 +81,6 @@ static uint32_t g_idle_ticks;
 static uint8_t g_tx_flight_ticks;
 static uint8_t g_xtal_cap_byte = 0xFFu;
 static uint16_t g_rx_ch_mask;
-static enum zmk_transport g_last_ep_transport = ZMK_TRANSPORT_NONE;
 
 /* Last ACK-confirmed HID state vs. last enqueued HID state (prevents stuck keys) */
 static uint8_t g_acked_kbd[RF24G_KBD_STATE_LEN];
@@ -101,7 +100,6 @@ static struct k_work_delayable rf24g_tick_work;
 static struct k_work_delayable rf24g_restore_work;
 static struct k_work rf24g_rx_work;
 static struct k_work rf24g_report_work;
-static struct k_work rf24g_exit_work;
 
 /* Notify rainy_rgb overlay of 2.4 GHz mode / pairing / CapsLock LED state */
 static void update_rgb_status(void)
@@ -287,15 +285,6 @@ static void rf24g_restore_work_handler(struct k_work *work)
 	rf24g_set_enabled(true);
 }
 
-static void rf24g_exit_work_handler(struct k_work *work)
-{
-	ARG_UNUSED(work);
-	if (g_enabled) {
-		LOG_INF("Endpoint switched via &out -> leaving 2.4G mode");
-		rf24g_set_enabled(false);
-	}
-}
-
 /* ISR callbacks from radio_b91.c — copy into SPSC double buffer and defer */
 static void on_radio_rx_isr(const uint8_t *rx_pkt, size_t len)
 {
@@ -457,7 +446,12 @@ static void quiesce_ble_host(void)
 {
 	bool had_conn = false;
 
-	(void)bt_le_adv_stop();
+	/* Do NOT call bt_le_adv_stop() here: ZMK (ble.c) caches its own
+	 * advertising_status (ZMK_ADV_CONN) and has no ZMK_ADV_CONN -> ZMK_ADV_CONN
+	 * transition in update_advertising(), so stopping advertising behind ZMK's
+	 * back permanently kills BLE advertising until reboot. Instead,
+	 * ll_radio_pause() -> ll_adv_on_radio_pause() transparently pauses and
+	 * resumes OpenLL advertising while keeping ZMK/Zephyr/OpenLL in sync. */
 	bt_conn_foreach(BT_CONN_TYPE_LE, disconnect_ble_cb, &had_conn);
 	if (had_conn) {
 #if IS_ENABLED(CONFIG_BT_HCI_B91_CTLR_OPEN)
@@ -512,7 +506,6 @@ int rf24g_set_enabled(bool enable)
 		g_enabled = true;
 		g_idle_ticks = 0;
 		g_rx_ch_mask = 0;
-		g_last_ep_transport = zmk_endpoint_get_selected().transport;
 		rf24g_radio_enter(on_radio_rx_isr, on_radio_timeout_isr);
 		apply_access_code();
 		{
@@ -546,6 +539,7 @@ int rf24g_set_enabled(bool enable)
 		atomic_set(&g_timeout_pending, 0);
 #if IS_ENABLED(CONFIG_BT_HCI_B91_CTLR_OPEN)
 		ll_radio_resume();
+		LOG_INF("BLE radio resumed (adv_en=%d)", (int)ll_adv_is_enabled());
 #endif
 		update_rgb_status();
 #if IS_ENABLED(CONFIG_ZMK_HID_INDICATORS)
@@ -572,6 +566,20 @@ int __wrap_zmk_endpoint_send_report(uint16_t usage_page)
 		return 0;
 	}
 	return __real_zmk_endpoint_send_report(usage_page);
+}
+
+/* Linker wrap (-Wl,--wrap=zmk_endpoint_set_preferred_transport): leave 2.4 GHz
+ * mode cleanly on explicit user transport changes (&out OUT_TOG / OUT_USB /
+ * OUT_BLE / &bt_sel_ble), without mistaking passive BLE-disconnect fallbacks
+ * (from quiesce_ble_host()!) or USB unplug/replug events for user switches. */
+int __real_zmk_endpoint_set_preferred_transport(enum zmk_transport transport);
+int __wrap_zmk_endpoint_set_preferred_transport(enum zmk_transport transport)
+{
+	if (g_enabled) {
+		LOG_INF("Explicit transport switch (%d) -> leaving 2.4G mode", (int)transport);
+		rf24g_set_enabled(false);
+	}
+	return __real_zmk_endpoint_set_preferred_transport(transport);
 }
 
 int rf24g_begin_pairing(void)
@@ -611,43 +619,19 @@ uint8_t rf24g_get_hid_leds(void)
 	return g_state.hid_leds;
 }
 
-/* Schedule immediate post-dispatch report sync on keycode events, and leave
- * 2.4 GHz mode cleanly if the user toggles USB/BLE output via &out OUT_TOG. */
+/* Schedule immediate post-dispatch report sync on keycode events. */
 static int rf24g_event_listener(const zmk_event_t *eh)
 {
 	if (as_zmk_keycode_state_changed(eh)) {
 		if (g_enabled && g_state.mode == RF24G_MODE_NORMAL) {
 			k_work_submit(&rf24g_report_work);
 		}
-		return ZMK_EV_EVENT_BUBBLE;
 	}
-
-	const struct zmk_endpoint_changed *ep_ev = as_zmk_endpoint_changed(eh);
-	if (ep_ev) {
-		enum zmk_transport prev = g_last_ep_transport;
-		enum zmk_transport next = ep_ev->endpoint.transport;
-		g_last_ep_transport = next;
-
-		if (g_enabled) {
-			/* Ignore passive USB unplug/suspend (NONE) and USB replug/resume
-			 * (NONE -> USB) so unplugging or charging over USB never kicks
-			 * the keyboard out of 2.4 GHz mode. Active user switches
-			 * (&out OUT_TOG, &bt_sel_ble -> USB<->BLE or NONE->BLE) still exit. */
-			if (next == ZMK_TRANSPORT_NONE ||
-			    (prev == ZMK_TRANSPORT_NONE && next == ZMK_TRANSPORT_USB)) {
-				return ZMK_EV_EVENT_BUBBLE;
-			}
-			k_work_submit(&rf24g_exit_work);
-		}
-		return ZMK_EV_EVENT_BUBBLE;
-	}
-
 	return ZMK_EV_EVENT_BUBBLE;
 }
 
 ZMK_LISTENER(rf_24g, rf24g_event_listener);
 ZMK_SUBSCRIPTION(rf_24g, zmk_keycode_state_changed);
-ZMK_SUBSCRIPTION(rf_24g, zmk_endpoint_changed);
 
 static int rf24g_sys_init(void)
 {
@@ -676,11 +660,12 @@ static int rf24g_sys_init(void)
 	rf24g_state_init(&g_state, dev_id, (uint32_t)CONFIG_RAINY75_RF_24G_DEFAULT_PAIR_ID);
 	k_work_init(&rf24g_rx_work, rf24g_rx_work_handler);
 	k_work_init(&rf24g_report_work, rf24g_report_work_handler);
-	k_work_init(&rf24g_exit_work, rf24g_exit_work_handler);
 	k_work_init_delayable(&rf24g_tick_work, rf24g_tick_handler);
 	k_work_init_delayable(&rf24g_restore_work, rf24g_restore_work_handler);
 
-	LOG_INF("2.4G RF module ready (dev_id=0x%08x)", g_state.device_id);
+	LOG_INF("2.4G RF module ready (dev_id=0x%08x xtal=0x%02x 8a=0x%02x)",
+		g_state.device_id, (unsigned int)g_xtal_cap_byte,
+		(unsigned int)rf24g_radio_read_xtal_cap_reg());
 	return 0;
 }
 

@@ -142,8 +142,11 @@ if(CONFIG_RAINY75_RF_24G)
     src/rf_24g/zmk_24g.c
     src/behaviors/behavior_rf_24g.c
   )
-  # Suppress USB/BLE HID output while 2.4 GHz mode is active (zero patches to zmk-src)
+  # Suppress USB/BLE HID output while 2.4 GHz mode is active and exit 2.4 GHz
+  # cleanly on explicit preferred-transport switches (&out OUT_TOG / OUT_USB /
+  # OUT_BLE) without reacting to passive BLE disconnect / USB replug fallbacks.
   zephyr_ld_options(-Wl,--wrap=zmk_endpoint_send_report)
+  zephyr_ld_options(-Wl,--wrap=zmk_endpoint_set_preferred_transport)
 endif()
 
 # Embed git version at compile time

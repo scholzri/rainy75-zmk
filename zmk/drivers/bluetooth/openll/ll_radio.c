@@ -789,15 +789,25 @@ void ll_radio_pause(void)
 {
 	unsigned int key = irq_lock();
 
-	/* Finish/abort any BLE event currently on air, then tear down any
-	 * active BLE links (HCI 0x16 = Local Host) so ll_conn cannot stay
-	 * active across pause/resume. */
-	ll_radio_flash_abort();
+	if (radio_paused) {
+		irq_unlock(key);
+		return;
+	}
+	/* Pause advertising FIRST so adv.paused_pending captures adv.enabled
+	 * and no late adv callback/CONNECT_IND can fire during teardown. */
+	ll_adv_on_radio_pause();
+	/* Finish/abort any active BLE connection event on air so ll_conn_end_all()
+	 * can release links immediately instead of deferring to CONN_DONE. */
+	if (mode == MODE_CONN && cn.evt_open) {
+		ll_radio_flash_abort();
+	} else {
+		rf_set_tx_rx_off_auto_mode();
+		rf_clr_irq_status(FLD_RF_IRQ_ALL);
+	}
 	(void)ll_conn_end_all(0x16u);
 	for (uint8_t i = 0; i < LL_ARB_IDS; i++) {
 		ll_arb_cancel(i);
 	}
-	ll_adv_on_radio_pause();
 	ll_sched_pause();
 	radio_paused = true;
 	rf_set_tx_rx_off_auto_mode();
@@ -826,6 +836,10 @@ void ll_radio_resume(void)
 {
 	unsigned int key = irq_lock();
 
+	if (!radio_paused) {
+		irq_unlock(key);
+		return;
+	}
 	ll_radio_restore_after_24g();
 	radio_paused = false;
 	ll_sched_resume();

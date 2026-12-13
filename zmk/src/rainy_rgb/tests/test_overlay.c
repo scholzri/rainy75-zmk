@@ -454,6 +454,36 @@ static void test_rf24g_indicator(void) {
     rrgb_overlay_render(px, 83, 300, 0);   /* (300/6)&1 == 0 -> dark */
     CHECK(eq(at(px, POS_F4), (struct rrgb){0, 0, 0}));
 
+    /* Active BLE slot blink/breathe on F1..F3 must be suppressed while 2.4 GHz
+     * is active or pairing so only F4 (green) indicates the active transport. */
+    {
+        static const uint8_t ble_open[3] = {RRGB_BLE_EMPTY, RRGB_BLE_PAIRED, RRGB_BLE_EMPTY};
+        rrgb_overlay_set_rf24g(RRGB_RF24G_OFF, 100);
+        rrgb_ble_set_output_ble(true);
+        rrgb_ble_set_slots(ble_open, 0, 100);
+        CHECK(rrgb_overlay_active(105));
+        CHECK(rrgb_overlay_suppress_effect(105));
+
+        rrgb_overlay_set_rf24g(RRGB_RF24G_ACTIVE, 100);
+        CHECK(!rrgb_overlay_suppress_effect(105));
+        fill(px, 20);
+        rrgb_overlay_render(px, 83, 105, 255);
+        CHECK(eq(at(px, POS_F4), (struct rrgb){0, 255, 0}));
+        CHECK(eq(at(px, 1), (struct rrgb){20, 20, 20}));  /* F1 untouched by BLE blink */
+
+        /* After F4 confirmation flash expires: overlay inactive (F1 still silent) */
+        CHECK(!rrgb_overlay_active(200));
+        fill(px, 20);
+        rrgb_overlay_render(px, 83, 200, 255);
+        CHECK(eq(at(px, 1), (struct rrgb){20, 20, 20}));
+
+        /* Leaving 2.4 GHz immediately restores BLE slot indicator */
+        rrgb_overlay_set_rf24g(RRGB_RF24G_OFF, 205);
+        CHECK(rrgb_overlay_active(205));
+        CHECK(rrgb_overlay_suppress_effect(205));
+        rrgb_ble_set_output_ble(false);
+    }
+
     /* Off: returns control to BLE/USB */
     rrgb_overlay_set_rf24g(RRGB_RF24G_OFF, 400);
     CHECK(!rrgb_overlay_active(400));

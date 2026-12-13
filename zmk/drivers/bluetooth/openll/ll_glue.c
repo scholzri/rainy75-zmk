@@ -1197,7 +1197,11 @@ static void report_stats(struct ll_radio_stats *last, struct ll_conn_stats *last
 		LOG_INF("radio: tx2rx %u rx_ok %u crc %u timeout %u rsp %u rsp_late %u",
 			st.tx2rx, st.rx_ok, st.rx_crc, st.rx_timeout, st.rsp_tx, st.rsp_late);
 	}
-	if (ll_adv_is_enabled() && st.tx2rx == last->tx2rx) {
+	if (ll_adv_is_enabled() && st.tx2rx == last->tx2rx
+#ifdef CONFIG_RAINY75_RF_24G
+	    && !ll_radio_is_paused()
+#endif
+	    ) {
 		LOG_WRN("radio stalled");
 	}
 	if (any_conn_up() || memcmp(&cs, last_c, sizeof(cs)) != 0 ||

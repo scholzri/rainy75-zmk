@@ -584,10 +584,10 @@ void ll_adv_on_radio_resume(void)
 {
 	unsigned int key = ll_plat_lock();
 
+	/* ll_radio_restore_after_24g() already ran baseband_restore(false) */
+	adv.radio_dirty = false;
 	if (adv.paused_pending) {
 		adv.paused_pending = false;
-		/* ll_radio_restore_after_24g() already ran baseband_restore(false) */
-		adv.radio_dirty = false;
 		if (adv.enabled) {
 			build_pdus();
 			adv.in_event = false;
