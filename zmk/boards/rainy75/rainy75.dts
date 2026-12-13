@@ -8,7 +8,11 @@
 #include <physical_layouts.dtsi>
 
 / {
+#ifdef SK75_ISO
+	model = "Womier SK75 ISO DE";
+#else
 	model = "Wobkey Rainy 75 Pro ISO DE";
+#endif
 	compatible = "wobkey,rainy75";
 
 	aliases {
@@ -59,13 +63,22 @@
 #endif
 			RC(3,14) RC(3,15)
 			RC(4,0) RC(4,1) RC(4,2) RC(4,3) RC(4,4) RC(4,5) RC(4,6) RC(4,7) RC(4,8) RC(4,9) RC(4,10) RC(4,11)           RC(4,13) RC(4,14)
+#ifdef SK75_ISO
+			/* SK75 ISO: 82 physical keys (2 modifiers right of Space: AltGr @ RC(5,10), Fn @ RC(5,11)) */
+			RC(5,0) RC(5,1) RC(5,2)                                         RC(5,8)          RC(5,10) RC(5,11)           RC(5,13) RC(5,14) RC(5,15)
+#else
 			RC(5,0) RC(5,1) RC(5,2)                                         RC(5,8) RC(5,9)  RC(5,10) RC(5,11)           RC(5,13) RC(5,14) RC(5,15)
+#endif
 		>;
 	};
 
 	rainy75_layout: rainy75_layout {
 		compatible = "zmk,physical-layout";
+#ifdef SK75_ISO
+		display-name = "Womier SK75 ISO DE";
+#else
 		display-name = "Rainy 75 Pro ISO";
+#endif
 		transform = <&default_transform>;
 
 		keys  //                     w   h    x    y     rot    rx    ry
@@ -146,9 +159,14 @@
 		    , <&key_physical_attrs 130 100  130  510       0     0     0>  /* GUI */
 		    , <&key_physical_attrs 130 100  260  510       0     0     0>  /* ALT */
 		    , <&key_physical_attrs 620 100  390  510       0     0     0>  /* SPC */
+#ifdef SK75_ISO
+		    , <&key_physical_attrs 150 100 1010  510       0     0     0>  /* AltGr */
+		    , <&key_physical_attrs 150 100 1160  510       0     0     0>  /* Fn */
+#else
 		    , <&key_physical_attrs 100 100 1010  510       0     0     0>  /* RALT */
 		    , <&key_physical_attrs 100 100 1110  510       0     0     0>  /* Fn */
 		    , <&key_physical_attrs 100 100 1210  510       0     0     0>  /* RCTL */
+#endif
 		    , <&key_physical_attrs 100 100 1325  510       0     0     0>  /* LEFT */
 		    , <&key_physical_attrs 100 100 1425  510       0     0     0>  /* DOWN */
 		    , <&key_physical_attrs 100 100 1525  510       0     0     0>  /* RIGHT */
@@ -203,11 +221,17 @@
 
 	battery: battery-adc {
 		compatible = "telink,b91-battery-adc";
-		adc-channel = <0x0A>;  /* PD1 — confirmed via ADC scan */
+		adc-channel = <0x0A>;  /* PD1 — confirmed in stock SK75/Rainy75 FW (areg 0xEB = 0xAF) */
 		divider-numerator = <1>;
 		divider-denominator = <2>;
+#ifdef SK75_ISO
+		/* Stock SK75 V0104/V0101 FW thresholds: 2035 mV / 1510 mV at ADC (÷2 / 1:2 divider -> 4070 / 3020 mV) */
+		full-mv = <4070>;
+		empty-mv = <3020>;
+#else
 		full-mv = <4200>;
 		empty-mv = <3300>;
+#endif
 		status = "okay";
 	};
 

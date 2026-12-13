@@ -64,7 +64,7 @@ done
 resolve_serial_port() {
     [[ -n "$SERIAL_PORT" ]] && return 0
     local link
-    for link in /dev/serial/by-id/usb-ZMK_Project_Rainy_75*; do
+    for link in /dev/serial/by-id/usb-ZMK_Project_Rainy_75* /dev/serial/by-id/usb-ZMK_Project_Womier_SK75*; do
         [[ -e "$link" ]] && { SERIAL_PORT=$(readlink -f "$link"); return 0; }
     done
     SERIAL_PORT=/dev/ttyACM0

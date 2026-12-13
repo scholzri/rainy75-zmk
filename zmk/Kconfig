@@ -177,6 +177,18 @@ config RAINY_RGB_ANSI_LEDMAP
 	  Selects the ANSI-calibrated pos_to_led/XY tables in led_map.c.
 	  Set automatically by ./build.sh --ansi.
 
+config RAINY_RGB_SK75_ISO_LEDMAP
+	bool "Womier SK75 ISO-DE LED map (82-LED strip: keeps <>, omits pos 77 right of Space)"
+	depends on RAINY_RGB && !RAINY_RGB_ANSI_LEDMAP
+	default n
+	help
+	  The Womier SK75 ISO-DE PCB has 82 physical WS2812 LEDs (0..81):
+	  unlike ANSI it includes the ISO <> (NUBS) LED at index 60, and unlike
+	  the 83-LED Rainy 75 Pro ISO it omits the key/LED right of Space
+	  (RC(5,9), pos 77), so AltGr/Fn/Left/Down/Right map to LEDs 77..81.
+	  Hardware-verified on a physical Womier SK75 ISO-DE.
+	  Set automatically by ./build.sh --sk75-iso.
+
 config RAINY_RGB_WALKER
 	bool "Walker diagnostic effect (LED-map calibration)"
 	depends on RAINY_RGB

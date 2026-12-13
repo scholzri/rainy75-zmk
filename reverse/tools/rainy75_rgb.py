@@ -61,11 +61,22 @@ _ROWS = [
      "DOWN", "RIGHT"],
 ]
 
+_ROWS_SK75 = _ROWS[:5] + [
+    # Row 5 (73-81): SK75 ISO-DE has 2 modifiers right of Space (no RCTRL)
+    ["LCTRL", "LGUI", "LALT", "SPACE", "RALT", "FN", "LEFT", "DOWN", "RIGHT"],
+]
+
 KEY_TO_POS = {}
 for _row in _ROWS:
     for _name in _row:
         KEY_TO_POS[_name] = len(KEY_TO_POS)
 assert len(KEY_TO_POS) == 83
+
+KEY_TO_POS_SK75 = {}
+for _row in _ROWS_SK75:
+    for _name in _row:
+        KEY_TO_POS_SK75[_name] = len(KEY_TO_POS_SK75)
+assert len(KEY_TO_POS_SK75) == 82
 
 _ALIASES = {
     "BACKSPACE": "BSPC", "ENTR": "ENTER", "RETURN": "ENTER",
@@ -87,13 +98,14 @@ GROUPS = {
 }
 
 
-def key_to_position(name):
+def key_to_position(name, layout="rainy75"):
     """Resolve a key name (or alias, case-insensitive) to keymap position."""
     n = name.upper()
     n = _ALIASES.get(n, n)
-    if n in KEY_TO_POS:
-        return KEY_TO_POS[n]
-    raise KeyError(f"unknown key name: {name!r}")
+    table = KEY_TO_POS_SK75 if layout == "sk75" else KEY_TO_POS
+    if n in table:
+        return table[n]
+    raise KeyError(f"unknown key name: {name!r} (layout={layout})")
 
 
 # --------------------------------------------------------------------------
@@ -315,8 +327,9 @@ def find_port():
 class Rainy75:
     """SMP serial client for the rgb_mgmt group."""
 
-    def __init__(self, port=None):
+    def __init__(self, port=None, layout="rainy75"):
         self.port = port or self._find_port()
+        self.layout = layout
         self.seq = 0
         self.fd = None
         self._rxbuf = bytearray()
@@ -412,12 +425,14 @@ class Rainy75:
     def set_keys(self, names, color):
         """names: iterable of key names or group names; color: (r, g, b)."""
         positions = {}
+        table = KEY_TO_POS_SK75 if self.layout == "sk75" else KEY_TO_POS
         for name in names:
             if name.upper() in GROUPS:
                 for member in GROUPS[name.upper()]:
-                    positions[key_to_position(member)] = color
+                    if member in table:
+                        positions[table[member]] = color
             else:
-                positions[key_to_position(name)] = color
+                positions[key_to_position(name, layout=self.layout)] = color
         self.set_positions(positions)
 
     def fill(self, color):
@@ -481,8 +496,10 @@ def _demo(kb):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Rainy 75 per-key RGB host control")
+    ap = argparse.ArgumentParser(description="Rainy 75 / SK75 per-key RGB host control")
     ap.add_argument("--port", help="serial port (default: auto-detect)")
+    ap.add_argument("--layout", choices=("rainy75", "sk75"), default="rainy75",
+                    help="key layout: rainy75 (83 keys) or sk75 (82 keys, ISO-DE)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_set = sub.add_parser("set", help="light specific keys/groups")
@@ -506,12 +523,13 @@ def main():
     args = ap.parse_args()
 
     if args.cmd == "keys":
-        for i, row in enumerate(_ROWS):
+        rows = _ROWS_SK75 if args.layout == "sk75" else _ROWS
+        for i, row in enumerate(rows):
             print(f"Row {i}: {' '.join(row)}")
         print(f"Groups: {', '.join(GROUPS)}")
         return
 
-    kb = Rainy75(port=args.port)
+    kb = Rainy75(port=args.port, layout=args.layout)
     try:
         if args.cmd == "set":
             kb.set_keys(args.keys, args.color)
