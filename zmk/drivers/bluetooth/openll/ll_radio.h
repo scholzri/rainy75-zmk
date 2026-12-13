@@ -219,4 +219,19 @@ struct ll_radio_stats {
 };
 void ll_radio_get_stats(struct ll_radio_stats *s);
 
+#ifdef CONFIG_RAINY75_RF_24G
+#include <stddef.h>
+/* Pause BLE radio/scheduler/arbiter before handing radio to 2.4 GHz mode */
+void ll_radio_pause(void);
+/* True while BLE radio is paused and owned by 2.4 GHz mode */
+bool ll_radio_is_paused(void);
+/* Expose boot-time DMA1 RX ring so 2.4 GHz reuses it without calling
+ * rf_set_rx_dma() at runtime (avoids B91 runtime DMA reconfig SoC freeze). */
+void ll_radio_get_rx_ring(uint8_t **base, size_t *entry_size, uint8_t *ring_n);
+/* Restore BLE 1M baseband/registers (without runtime DMA reconfig) and scheduler */
+void ll_radio_resume(void);
+/* Restore BLE 1M baseband/registers and reset radio state after 2.4 GHz */
+void ll_radio_restore_after_24g(void);
+#endif
+
 #endif /* LL_RADIO_H_ */

@@ -63,6 +63,12 @@
 #include "sys.h"
 #include "stimer.h"
 #include "ext_driver/ext_rf.h"
+#ifdef CONFIG_RAINY75_RF_24G
+#include "../../../src/rf_24g/radio_b91.h"
+#include "ll_adv.h"
+#include "ll_arb.h"
+#include "ll_conn.h"
+#endif
 #include "ll_defs.h"
 #include "ll_fifo.h"
 #include "ll_radio.h"
@@ -634,6 +640,12 @@ static void conn_isr(uint16_t st)
 
 _attribute_ram_code_sec_noinline_ static void rf_isr(const void *arg)
 {
+#ifdef CONFIG_RAINY75_RF_24G
+	if (rf24g_radio_is_active()) {
+		rf24g_radio_isr();
+		return;
+	}
+#endif
 	uint16_t st = reg_rf_irq_status;
 
 	ARG_UNUSED(arg);
@@ -648,6 +660,12 @@ _attribute_ram_code_sec_noinline_ static void rf_isr(const void *arg)
 
 void ll_radio_flash_abort(void)
 {
+#ifdef CONFIG_RAINY75_RF_24G
+	/* Never touch 2.4 GHz RF IRQ status or feed it into adv_isr() */
+	if (rf24g_radio_is_active()) {
+		return;
+	}
+#endif
 	/* Advertising: first what the RF ISR would do with the status already
 	 * pending (a CONNECT_IND received just before is not lost). A
 	 * connection event needs only the NODATA note below: the stop drains
@@ -727,6 +745,95 @@ int ll_radio_init(ll_radio_cb_t cb)
 	irq_enable(RF_IRQ);
 	return 0;
 }
+
+#ifdef CONFIG_RAINY75_RF_24G
+static bool radio_paused;
+static void baseband_restore(bool keep_conn);
+
+static void reset_radio_sw_state(void)
+{
+	adv_open = false;
+	rsp_in_flight = false;
+	rsp_started = false;
+	rsp_blocked = false;
+	cn.evt_open = false;
+	cn.stop_req = false;
+	cn.nodata = false;
+	cn.n_any = 0;
+	cn.n_valid = 0;
+	cn.first_valid = false;
+	cn.tx_seen = false;
+	guard_streak = 0;
+	mode = MODE_ADV;
+}
+
+bool ll_radio_is_paused(void)
+{
+	return radio_paused;
+}
+
+void ll_radio_get_rx_ring(uint8_t **base, size_t *entry_size, uint8_t *ring_n)
+{
+	if (base) {
+		*base = rx_buf;
+	}
+	if (entry_size) {
+		*entry_size = RX_ENTRY_SIZE;
+	}
+	if (ring_n) {
+		*ring_n = RING_N;
+	}
+}
+
+void ll_radio_pause(void)
+{
+	unsigned int key = irq_lock();
+
+	/* Finish/abort any BLE event currently on air, then tear down any
+	 * active BLE links (HCI 0x16 = Local Host) so ll_conn cannot stay
+	 * active across pause/resume. */
+	ll_radio_flash_abort();
+	(void)ll_conn_end_all(0x16u);
+	for (uint8_t i = 0; i < LL_ARB_IDS; i++) {
+		ll_arb_cancel(i);
+	}
+	ll_adv_on_radio_pause();
+	ll_sched_pause();
+	radio_paused = true;
+	rf_set_tx_rx_off_auto_mode();
+	reg_rf_irq_mask = 0;
+	rf_clr_irq_status(FLD_RF_IRQ_ALL);
+	reset_radio_sw_state();
+
+	irq_unlock(key);
+}
+
+void ll_radio_restore_after_24g(void)
+{
+	unsigned int key = irq_lock();
+
+	reset_radio_sw_state();
+	ll_radio_mode_reset(&rm);
+	/* Baseband reset + BLE 1M adv init WITHOUT reconfiguring DMA
+	 * (hw_init_adv(false)): DMA0/DMA1 geometry was configured once at boot
+	 * and reused by 2.4 GHz; calling rf_set_rx_dma() at runtime freezes B91. */
+	baseband_restore(false);
+
+	irq_unlock(key);
+}
+
+void ll_radio_resume(void)
+{
+	unsigned int key = irq_lock();
+
+	ll_radio_restore_after_24g();
+	radio_paused = false;
+	ll_sched_resume();
+	ll_adv_on_radio_resume();
+
+	irq_unlock(key);
+}
+#endif
 
 uint32_t ll_radio_now(void)
 {
@@ -829,6 +936,11 @@ void ll_radio_get_stats(struct ll_radio_stats *s)
 
 void ll_radio_stop(void)
 {
+#ifdef CONFIG_RAINY75_RF_24G
+	if (radio_paused) {
+		return;
+	}
+#endif
 	rsp_in_flight = false;
 	adv_open = false;
 	rf_set_tx_rx_off_auto_mode();
@@ -1046,6 +1158,11 @@ void ll_radio_fifo_set_wptr(uint8_t wptr)
  * by ll_adv_enable() under ll_plat_lock(). */
 void ll_radio_adv_restore(void)
 {
+#ifdef CONFIG_RAINY75_RF_24G
+	if (radio_paused) {
+		return;
+	}
+#endif
 	baseband_restore(false);
 }
 
