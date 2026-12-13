@@ -126,6 +126,26 @@ if(CONFIG_ZMK_BLE)
   endif()
 endif()
 
+# Experimental Evision / SK75 / Rainy 75 2.4 GHz USB dongle transport (1000 Hz)
+if(CONFIG_RAINY75_RF_24G)
+  zephyr_library_named(rainy75_rf_24g)
+  zephyr_library_include_directories(
+    ${APPLICATION_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/drivers/bluetooth
+    ${CMAKE_CURRENT_SOURCE_DIR}/drivers/bluetooth/openll
+    ${ZEPHYR_HAL_TELINK_MODULE_DIR}/tlsr9/drivers/B91)
+  zephyr_library_sources(
+    src/rf_24g/proto.c
+    src/rf_24g/radio_b91.c
+    src/rf_24g/zmk_24g.c
+    src/behaviors/behavior_rf_24g.c
+  )
+  # Suppress USB/BLE HID output while 2.4 GHz mode is active (zero patches to zmk-src)
+  zephyr_ld_options(-Wl,--wrap=zmk_endpoint_send_report)
+endif()
+
 # Embed git version at compile time
 execute_process(
   COMMAND git describe --always --dirty

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build ZMK firmware for Rainy 75 Pro
-# Usage: ./build.sh [-p] [-v] [-m] [-c] [-o] [-b] [-a] (--iso | --ansi) [--blob | --privacy] [--test-image]
+# Usage: ./build.sh [-p] [-v] [-m] [-c] [-o] [-b] [-a] (--iso | --ansi) [--blob | --privacy] [--rf24g] [--test-image]
 #   -p  pristine build (clean rebuild)
 #   -v  verbose output
 #   -m  build MCUboot bootloader
@@ -36,11 +36,13 @@ BUILD_OTA=0
 BUILD_BRIDGE=0
 BUILD_APP=1
 LAYOUT=""             # "iso" or "ansi" — REQUIRED for app builds, no default
-ANSI_DTFLAG=""        # set when LAYOUT=ansi
+DTS_DEFINES=""        # preprocessor -D flags passed via -DDTS_EXTRA_CPPFLAGS
+EXTRA_CMAKE_FLAGS=""  # extra -D flags for CMake (e.g. ANSI Kconfig)
 APP_CONF="$(pwd)/conf/app.conf"
 USE_BLOB=0            # set by --blob (default: open controller)
 USE_PRIVACY=0         # set by --privacy (refused with --blob)
 USE_TEST_IMAGE=0      # set by --test-image
+USE_RF24G=0           # set by --rf24g (experimental 2.4 GHz dongle transport)
 BUILD_DIR="${BUILD_DIR:-build}"   # app build directory
 
 # ── Apply upstream patches if needed ──────────────────────────
@@ -233,11 +235,12 @@ ARGS=(); for a in "$@"; do case "$a" in
     --blob)   ARGS+=("-B");;
     --privacy) ARGS+=("-Y");;
     --test-image) ARGS+=("-T");;
+    --rf24g)  ARGS+=("-R");;
     *)        ARGS+=("$a");;
 esac; done
 set -- "${ARGS[@]}"
 
-while getopts "pvmcobaIAOYBT" opt; do
+while getopts "pvmcobaIAOYBTR" opt; do
     case $opt in
         p) PRISTINE="-p" ;;
         v) VERBOSE_CMAKE="-DCMAKE_VERBOSE_MAKEFILE=ON" ;;
@@ -247,12 +250,13 @@ while getopts "pvmcobaIAOYBT" opt; do
         b) BUILD_BRIDGE=1; BUILD_APP=0 ;;
         a) BUILD_MCUBOOT=1; BUILD_COMBINED=1; BUILD_OTA=1; BUILD_BRIDGE=1; BUILD_APP=1 ;;
         I) [ "$LAYOUT" = ansi ] && { echo "Error: --iso and --ansi are mutually exclusive" >&2; exit 1; }; LAYOUT="iso" ;;
-        A) [ "$LAYOUT" = iso  ] && { echo "Error: --iso and --ansi are mutually exclusive" >&2; exit 1; }; LAYOUT="ansi"; ANSI_DTFLAG="-DDTS_EXTRA_CPPFLAGS=-DRAINY75_ANSI -DCONFIG_RAINY_RGB_ANSI_LEDMAP=y" ;;
+        A) [ "$LAYOUT" = iso  ] && { echo "Error: --iso and --ansi are mutually exclusive" >&2; exit 1; }; LAYOUT="ansi"; DTS_DEFINES="$DTS_DEFINES -DRAINY75_ANSI"; EXTRA_CMAKE_FLAGS="$EXTRA_CMAKE_FLAGS -DCONFIG_RAINY_RGB_ANSI_LEDMAP=y" ;;
         O) echo "Note: --openll is a no-op, the open controller is the default." >&2 ;;
         B) USE_BLOB=1 ;;
         Y) USE_PRIVACY=1 ;;
         T) USE_TEST_IMAGE=1 ;;
-        *) echo "Usage: $0 [-p] [-v] [-m] [-c] [-o] [-b] [-a] (--iso | --ansi) [--blob | --privacy] [--test-image]"; exit 1 ;;
+        R) USE_RF24G=1 ;;
+        *) echo "Usage: $0 [-p] [-v] [-m] [-c] [-o] [-b] [-a] (--iso | --ansi) [--blob | --privacy] [--rf24g] [--test-image]"; exit 1 ;;
     esac
 done
 
@@ -283,6 +287,17 @@ if [ "$USE_TEST_IMAGE" -eq 1 ]; then
     APP_CONF="$APP_CONF;$(pwd)/conf/test-image.conf"
     echo "Note: --test-image: the image will NOT confirm itself (mcumgr image confirm <hash>)." >&2
 fi
+if [ "$USE_RF24G" -eq 1 ]; then
+    if [ "$USE_BLOB" -eq 1 ]; then
+        echo "Error: --rf24g requires the open BLE controller (cannot be combined with --blob)." >&2
+        exit 1
+    fi
+    APP_CONF="$APP_CONF;$(pwd)/conf/rf24g.conf"
+    DTS_DEFINES="$DTS_DEFINES -DRAINY75_RF24G"
+    if [ -n "${RF24G_PAIR_ID:-}" ]; then
+        EXTRA_CMAKE_FLAGS="$EXTRA_CMAKE_FLAGS -DCONFIG_RAINY75_RF_24G_DEFAULT_PAIR_ID=$RF24G_PAIR_ID"
+    fi
+fi
 
 # ── Fetch the (non-redistributable) Telink BLE blob, only for --blob ──
 # MCUboot, the bridge (CONFIG_BT=n) and the default open app build do not link it.
@@ -312,12 +327,20 @@ fi
 # ── App build ──────────────────────────────────────────────────
 if [ "$BUILD_APP" -eq 1 ]; then
     echo "=== Building ZMK app ($(echo "$LAYOUT" | tr a-z A-Z) layout) ==="
+    DTS_CPP_ARG=()
+    if [ -n "$DTS_DEFINES" ]; then
+        # Zephyr CMake treats DTS_EXTRA_CPPFLAGS as a semicolon-separated list
+        DTS_CPP_LIST="${DTS_DEFINES# }"
+        DTS_CPP_LIST="${DTS_CPP_LIST// /;}"
+        DTS_CPP_ARG=("-DDTS_EXTRA_CPPFLAGS=${DTS_CPP_LIST}")
+    fi
     west build $PRISTINE -b rainy75 -d "$BUILD_DIR" zmk-src/app -- \
         -DZMK_CONFIG="$(pwd)/zmk/boards/rainy75" \
         -DZMK_EXTRA_MODULES="$(pwd)/zmk" \
         -DEXTRA_CONF_FILE="$APP_CONF" \
         -DEXTRA_DTC_OVERLAY_FILE="$(pwd)/zmk/boards/rainy75/rainy75.keymap;$(pwd)/conf/mcumgr.overlay;$(pwd)/conf/studio-usb.overlay" \
-        $ANSI_DTFLAG \
+        "${DTS_CPP_ARG[@]}" \
+        $EXTRA_CMAKE_FLAGS \
         $VERBOSE_CMAKE
 fi
 
