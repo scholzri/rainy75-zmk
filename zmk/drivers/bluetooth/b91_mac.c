@@ -25,11 +25,15 @@ void b91_mac_init(uint32_t flash_addr, void (*rand_fn)(int len, unsigned char *d
 	}
 
 	flash_read_page(flash_addr, 8, mac_read);
-	rand_fn(5, value_rand);
+	if (rand_fn) {
+		rand_fn(5, value_rand);
+	} else {
+		memset(value_rand, 0, sizeof(value_rand));
+	}
 
 	if (memcmp(mac_read, ff_six_byte, 6)) {
 		memcpy(mac_public, mac_read, 6);
-	} else {
+	} else if (rand_fn) {
 		mac_public[0] = value_rand[0];
 		mac_public[1] = value_rand[1];
 		mac_public[2] = value_rand[2];
@@ -38,6 +42,8 @@ void b91_mac_init(uint32_t flash_addr, void (*rand_fn)(int len, unsigned char *d
 		mac_public[5] = 0xA4;
 
 		flash_write_page(flash_addr, 6, mac_public);
+	} else {
+		memset(mac_public, 0, 6);
 	}
 
 	mac_random_static[0] = mac_public[0];
@@ -49,10 +55,13 @@ void b91_mac_init(uint32_t flash_addr, void (*rand_fn)(int len, unsigned char *d
 
 	if (high_2_byte != 0xFFFF) {
 		memcpy(&mac_random_static[3], &mac_read[6], 2);
-	} else {
+	} else if (rand_fn) {
 		mac_random_static[3] = value_rand[3];
 		mac_random_static[4] = value_rand[4];
 
 		flash_write_page(flash_addr + 6, 2, &mac_random_static[3]);
+	} else {
+		mac_random_static[3] = 0;
+		mac_random_static[4] = 0;
 	}
 }
