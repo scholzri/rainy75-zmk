@@ -11,6 +11,8 @@
 #define BAT_SHOW_FRAMES 150   /* 3 s at 50 FPS */
 #define BAT_SEG_FIRST    16   /* number row keys 1..0 = positions 16..25 */
 #define BAT_SEG_COUNT    10
+#define RF24G_POS         4   /* F4: 2.4 GHz dongle status (green / blinking green) */
+#define RF24G_SHOW_FRAMES 75  /* 1.5 s confirmation flash at 50 FPS */
 
 /* BLE status keys (ble_status.h), keymap positions. KEYMAP-COUPLED:
  * F1..F3 = &bt_sel_ble 0..2, F4 = &out OUT_TOG on the Fn layer; the number
@@ -29,6 +31,8 @@ static volatile bool     s_fn;
 static volatile uint8_t  s_battery;
 static volatile uint32_t s_bat_until;
 static bool              s_ble;   /* ble_status owns its keys (BLE build) */
+static volatile uint8_t  s_rf24g; /* enum rrgb_rf24g_state */
+static volatile uint32_t s_rf24g_until;
 
 /* Indicator settings (rrgb_overlay_set_*): written by the settings path
  * (mcumgr work queue, ZMK main thread at boot), read by the render thread;
@@ -168,9 +172,20 @@ bool rrgb_overlay_key_reactive(uint32_t position, uint32_t tick) {
     return !s_fn && !rrgb_overlay_suppress_effect(tick);
 }
 
+void rrgb_overlay_set_rf24g(uint8_t state, uint32_t tick) {
+    s_rf24g = state;
+    s_rf24g_until = (state == RRGB_RF24G_ACTIVE) ? (tick + RF24G_SHOW_FRAMES) : 0;
+}
+
+static bool rf24g_shown(uint32_t tick) {
+    uint8_t st = s_rf24g;
+    return (st == RRGB_RF24G_PAIRING) ||
+           (st == RRGB_RF24G_ACTIVE && (s_fn || tick < s_rf24g_until));
+}
+
 bool rrgb_overlay_active(uint32_t tick) {
     return caps_key_shown() || fn_overview() || (tick < s_bat_until) ||
-           (s_ble && rrgb_ble_active(tick));
+           (s_ble && rrgb_ble_active(tick)) || rf24g_shown(tick);
 }
 
 static void set_pos(struct rrgb *px, uint16_t n, uint8_t pos, struct rrgb c) {
@@ -218,5 +233,14 @@ void rrgb_overlay_render(struct rrgb *px, uint16_t n, uint32_t tick, uint8_t tin
      * number row. It paints only the keys it owns. */
     if (s_ble) {
         (void)rrgb_ble_render(px, n, tick);
+    }
+    /* 5. 2.4 GHz dongle status on F4: solid green when active (Fn held or
+     *    1.5 s confirmation flash), fast-blinking green (~4 Hz) while pairing. */
+    if (s_rf24g == RRGB_RF24G_PAIRING) {
+        struct rrgb c = ((tick / 6) & 1) ? (struct rrgb){0, 255, 0}
+                                         : (struct rrgb){0, 0, 0};
+        set_pos(px, n, RF24G_POS, c);
+    } else if (s_rf24g == RRGB_RF24G_ACTIVE && (s_fn || tick < s_rf24g_until)) {
+        set_pos(px, n, RF24G_POS, (struct rrgb){0, 255, 0});
     }
 }

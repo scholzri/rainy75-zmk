@@ -17,6 +17,9 @@
 #include <zmk/behavior.h>
 #include <zmk/ble.h>
 #include <zmk/endpoints.h>
+#if IS_ENABLED(CONFIG_RAINY75_RF_24G)
+#include "../rf_24g/zmk_24g.h"
+#endif
 
 LOG_MODULE_REGISTER(behavior_bt_sel_ble, CONFIG_ZMK_LOG_LEVEL);
 
@@ -46,6 +49,11 @@ static const struct behavior_parameter_metadata metadata = {
 
 static int on_bt_sel_ble_pressed(struct zmk_behavior_binding *binding,
                                  struct zmk_behavior_binding_event event) {
+#if IS_ENABLED(CONFIG_RAINY75_RF_24G)
+    if (rf24g_is_enabled()) {
+        rf24g_set_enabled(false);
+    }
+#endif
     int err = zmk_ble_prof_select(binding->param1);
 
     if (err) {

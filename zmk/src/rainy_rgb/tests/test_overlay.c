@@ -419,6 +419,46 @@ static void test_bat_low_render(void) {
     rrgb_overlay_set_battery(0);
 }
 
+/* 2.4 GHz dongle status on F4: solid green during 1.5 s confirmation flash and
+ * while Fn is held; fast-blinking green while pairing (even when RGB is off). */
+static void test_rf24g_indicator(void) {
+    struct rrgb px[83];
+
+    rrgb_overlay_init(true);
+    rrgb_overlay_set_caps(false);
+    rrgb_overlay_set_fn(false);
+
+    /* Active: confirmation flash for 75 frames (1.5 s at 50 FPS) */
+    rrgb_overlay_set_rf24g(RRGB_RF24G_ACTIVE, 100);
+    CHECK(rrgb_overlay_active(120));
+    fill(px, 20);
+    rrgb_overlay_render(px, 83, 120, 255);
+    CHECK(eq(at(px, POS_F4), (struct rrgb){0, 255, 0}));
+
+    /* After flash window expires: inactive unless Fn is held */
+    CHECK(!rrgb_overlay_active(200));
+    rrgb_overlay_set_fn(true);
+    CHECK(rrgb_overlay_active(200));
+    fill(px, 20);
+    rrgb_overlay_render(px, 83, 200, 255);
+    CHECK(eq(at(px, POS_F4), (struct rrgb){0, 255, 0}));
+    rrgb_overlay_set_fn(false);
+
+    /* Pairing: active even without Fn, blinks green on/off every 6 frames */
+    rrgb_overlay_set_rf24g(RRGB_RF24G_PAIRING, 300);
+    CHECK(rrgb_overlay_active(300));
+    fill(px, 20);
+    rrgb_overlay_render(px, 83, 306, 0);   /* (306/6)&1 == 1 -> green */
+    CHECK(eq(at(px, POS_F4), (struct rrgb){0, 255, 0}));
+    fill(px, 20);
+    rrgb_overlay_render(px, 83, 300, 0);   /* (300/6)&1 == 0 -> dark */
+    CHECK(eq(at(px, POS_F4), (struct rrgb){0, 0, 0}));
+
+    /* Off: returns control to BLE/USB */
+    rrgb_overlay_set_rf24g(RRGB_RF24G_OFF, 400);
+    CHECK(!rrgb_overlay_active(400));
+}
+
 int main(void) {
     struct rrgb px[83];
 
@@ -498,5 +538,6 @@ int main(void) {
     test_fn_highlight_off_ble();
     test_bat_low_alpha();
     test_bat_low_render();
+    test_rf24g_indicator();
     DONE();
 }

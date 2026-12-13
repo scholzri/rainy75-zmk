@@ -1,0 +1,11 @@
+/ {
+    behaviors {
+        /* &rf_24g: short press toggles 2.4 GHz dongle mode, hold >= 2 s starts pairing
+         * (src/behaviors/behavior_rf_24g.c, built with CONFIG_RAINY75_RF_24G) */
+        /omit-if-no-ref/ rf_24g: rf_24g {
+            compatible = "rainy,behavior-rf-24g";
+            #binding-cells = <0>;
+            display-name = "2.4 GHz Dongle / Pair";
+        };
+    };
+};
