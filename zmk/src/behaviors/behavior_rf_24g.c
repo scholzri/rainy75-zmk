@@ -62,6 +62,9 @@ static int on_rf_24g_released(struct zmk_behavior_binding *binding,
 static const struct behavior_driver_api behavior_rf_24g_api = {
 	.binding_pressed = on_rf_24g_pressed,
 	.binding_released = on_rf_24g_released,
+#if IS_ENABLED(CONFIG_ZMK_BEHAVIOR_METADATA)
+	.get_parameter_metadata = zmk_behavior_get_empty_param_metadata,
+#endif
 };
 
 BEHAVIOR_DT_INST_DEFINE(0, NULL, NULL, NULL, NULL, POST_KERNEL,
