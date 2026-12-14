@@ -38,8 +38,8 @@ LOG_MODULE_REGISTER(bat_b91_adc, LOG_LEVEL_INF);
 #define ANA_BUF_CNT_REG 0x80140188UL
 #define ANA_TX_BUFCNT   0xF0    /* bits 4-7: TX buffer count */
 
-/* Digital reset register (for SARADC reset) */
-#define REG_RST3        0x80001323UL
+/* Digital reset register 3 (B91 soc.h: reg_rst3 = 0x1401e3, BIT(6) = SARADC) */
+#define REG_RST3        0x801401E3UL
 
 static void ana_wait(void)
 {
@@ -90,9 +90,11 @@ static void adc_init(void)
 	/* Power off ADC */
 	ana_write(0xFC, ana_read(0xFC) | BIT(5));
 
-	/* Reset SARADC block */
+	/* Reset SARADC block (irq_lock protects shared reg_rst3 bits like ZB) */
+	unsigned int key = irq_lock();
 	sys_write8(sys_read8(REG_RST3) & ~BIT(6), REG_RST3);
 	sys_write8(sys_read8(REG_RST3) | BIT(6), REG_RST3);
+	irq_unlock(key);
 
 	/* Enable 24MHz clock to SAR ADC */
 	ana_write(0x82, ana_read(0x82) | BIT(6));

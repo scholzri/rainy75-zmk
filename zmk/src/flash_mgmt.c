@@ -69,8 +69,7 @@ extern void flash_write_page_ram(unsigned long addr, unsigned long len,
 				 unsigned char *buf);
 extern void flash_read_page_ram(unsigned long addr, unsigned long len,
 				unsigned char *buf);
-extern void analog_write_reg8(unsigned char addr, unsigned char data);
-extern void flash_unlock(void);
+extern void flash_unlock(unsigned int type);
 extern void flash_unlock_ram(unsigned long mid_type);
 
 /* B91 timer base — WDT enable is in TMR_CTRL2 (base+2), bit 7 */
@@ -100,11 +99,18 @@ static inline void _flash_mgmt_irq_disable(void)
 static volatile uint32_t commit_stg_off;
 static volatile uint32_t commit_fw_len;
 
-/* Progress marker visible via SWS: bdt B91 ra 0x3E -s 1 */
+/* Progress marker visible via SWS: bdt B91 ra 0x3E -s 1.
+ * Direct MMIO (not HAL analog_write_reg8) because GCC -Os emits
+ * analog_wait() out-of-line in XIP flash, which Phase 1 erases. */
 __attribute__((section(".ram_code"))) __attribute__((noinline))
 static void trampoline_marker(uint8_t val)
 {
-	analog_write_reg8(0x3E, val);
+	*(volatile uint8_t *)0x80140180UL = 0x3Eu; /* reg_ana_addr */
+	*(volatile uint8_t *)0x80140184UL = val;   /* reg_ana_data(0) */
+	*(volatile uint8_t *)0x80140182UL = 0x60u; /* FLD_ANA_CYC | FLD_ANA_RW */
+	while (*(volatile uint8_t *)0x80140182UL & 0x80u) {
+	}
+	*(volatile uint8_t *)0x80140182UL = 0x00u;
 }
 
 __attribute__((section(".ram_code"))) __attribute__((noinline))
@@ -387,7 +393,7 @@ static int flash_mgmt_commit(struct smp_streamer *ctxt)
 	 * The flash chip has hardware write protection on 0x0-0x7FFFF.
 	 * The raw flash_erase_sector_ram() used by the trampoline does not
 	 * clear this — erase silently fails without it. */
-	flash_unlock();
+	flash_unlock(0);
 
 	/* Schedule trampoline 500ms from now (allows SMP response to be sent) */
 	k_work_schedule(&commit_work, K_MSEC(500));
