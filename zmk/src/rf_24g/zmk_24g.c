@@ -27,6 +27,9 @@
 #include <zmk/hid.h>
 #include <zmk/hid_indicators.h>
 #include <zmk/endpoints.h>
+#if IS_ENABLED(CONFIG_ZMK_BLE)
+#include <zmk/ble.h>
+#endif
 #if IS_ENABLED(CONFIG_ZMK_USB)
 #include <zmk/usb.h>
 #endif
@@ -38,6 +41,7 @@
 #include "ll_conn.h"
 #endif
 #if IS_ENABLED(CONFIG_RAINY_RGB)
+#include "rainy_rgb/ble_status.h"
 #include "rainy_rgb/engine.h"
 #include "rainy_rgb/overlay.h"
 #endif
@@ -571,17 +575,125 @@ int __wrap_zmk_endpoint_send_report(uint16_t usage_page)
 }
 
 /* Linker wrap (-Wl,--wrap=zmk_endpoint_set_preferred_transport): leave 2.4 GHz
- * mode cleanly on explicit user transport changes (&out OUT_TOG / OUT_USB /
- * OUT_BLE / &bt_sel_ble), without mistaking passive BLE-disconnect fallbacks
- * (from quiesce_ble_host()!) or USB unplug/replug events for user switches. */
+ * mode cleanly on explicit user transport changes (&out OUT_USB / OUT_BLE /
+ * &bt_sel_ble), without mistaking passive BLE-disconnect fallbacks (from
+ * quiesce_ble_host()!) or USB unplug/replug events for user switches. */
 int __real_zmk_endpoint_set_preferred_transport(enum zmk_transport transport);
 int __wrap_zmk_endpoint_set_preferred_transport(enum zmk_transport transport)
 {
 	if (g_enabled) {
 		LOG_INF("Explicit transport switch (%d) -> leaving 2.4G mode", (int)transport);
+#if IS_ENABLED(CONFIG_RAINY_RGB)
+		if (transport == ZMK_TRANSPORT_USB) {
+			/* Set output=USB synchronously before leaving 2.4G so F4 lights
+			 * orange on the very first frame without racing rrgb_ble_work. */
+			rrgb_ble_set_output_ble(false);
+		}
+#endif
 		rf24g_set_enabled(false);
+#if IS_ENABLED(CONFIG_RAINY_RGB)
+		if (transport == ZMK_TRANSPORT_BLE) {
+			rrgb_overlay_clear_rf24g_usb();
+		}
+#endif
 	}
 	return __real_zmk_endpoint_set_preferred_transport(transport);
+}
+
+static bool usb_host_ready(void)
+{
+#if IS_ENABLED(CONFIG_ZMK_USB)
+	return zmk_usb_is_hid_ready() && zmk_usb_get_status() != USB_DC_SUSPEND;
+#else
+	return false;
+#endif
+}
+
+static bool ble_any_paired(void)
+{
+#if IS_ENABLED(CONFIG_ZMK_BLE)
+	return !zmk_ble_active_profile_is_open();
+#else
+	return false;
+#endif
+}
+
+static bool rf24g_has_pair(void)
+{
+	return g_state.pair_id != 0u && g_state.pair_id != 0xFFFFFFFFu;
+}
+
+static void switch_to_usb_from_24g(void)
+{
+#if IS_ENABLED(CONFIG_RAINY_RGB)
+	rrgb_ble_set_output_ble(false);
+#endif
+	rf24g_set_enabled(false);
+	(void)__real_zmk_endpoint_set_preferred_transport(ZMK_TRANSPORT_USB);
+}
+
+int rf24g_cycle_output(void)
+{
+	bool usb_ok = usb_host_ready();
+	bool rf_ok = rf24g_has_pair();
+	bool ble_ok = ble_any_paired();
+
+	/* Deterministic 3-way rotation: USB -> 2.4 GHz -> BLE -> USB
+	 * (skips only unconfigured/unpaired modes; no automatic timeout jumps). */
+	if (g_enabled) {
+		if (ble_ok) {
+			LOG_INF("Output cycle: 2.4G -> BLE");
+			rf24g_set_enabled(false);
+#if IS_ENABLED(CONFIG_RAINY_RGB)
+			rrgb_overlay_clear_rf24g_usb();
+#endif
+			return __real_zmk_endpoint_set_preferred_transport(ZMK_TRANSPORT_BLE);
+		}
+		if (usb_ok) {
+			LOG_INF("Output cycle: 2.4G -> USB");
+			switch_to_usb_from_24g();
+			return 0;
+		}
+		return 0;
+	}
+
+	bool on_ble = (zmk_endpoint_get_preferred_transport() == ZMK_TRANSPORT_BLE) ||
+		      (zmk_endpoint_get_selected().transport == ZMK_TRANSPORT_BLE);
+
+	if (on_ble) {
+		if (usb_ok) {
+			LOG_INF("Output cycle: BLE -> USB");
+#if IS_ENABLED(CONFIG_RAINY_RGB)
+			rrgb_overlay_clear_rf24g_usb();
+#endif
+			return __real_zmk_endpoint_set_preferred_transport(ZMK_TRANSPORT_USB);
+		}
+		if (rf_ok) {
+			LOG_INF("Output cycle: BLE -> 2.4G");
+			return rf24g_set_enabled(true);
+		}
+		return 0;
+	}
+
+	/* Currently on USB -> 2.4 GHz (if paired), else BLE (if paired). */
+	if (rf_ok) {
+		LOG_INF("Output cycle: USB -> 2.4G");
+		return rf24g_set_enabled(true);
+	}
+	if (ble_ok) {
+		LOG_INF("Output cycle: USB -> BLE");
+		return __real_zmk_endpoint_set_preferred_transport(ZMK_TRANSPORT_BLE);
+	}
+	LOG_INF("Output cycle: staying on USB (neither 2.4G nor BLE paired)");
+	return 0;
+}
+
+/* Linker wrap (-Wl,--wrap=zmk_endpoint_toggle_preferred_transport): route any
+ * toggle call through our 3-way USB -> 2.4 GHz -> BLE cycle. */
+int __real_zmk_endpoint_toggle_preferred_transport(void);
+int __wrap_zmk_endpoint_toggle_preferred_transport(void)
+{
+	return rf24g_cycle_output();
 }
 
 int rf24g_begin_pairing(void)

@@ -15,6 +15,10 @@
 int rf24g_set_enabled(bool enable);
 bool rf24g_is_enabled(void);
 
+/* Cycle active output across configured transports: USB -> 2.4 GHz -> BLE -> USB.
+ * Used by &out OUT_TOG (Fn+Home). */
+int rf24g_cycle_output(void);
+
 /* Start pairing with an Evision 2.4 GHz dongle (access code 0x4A5B6C71:55) */
 int rf24g_begin_pairing(void);
 

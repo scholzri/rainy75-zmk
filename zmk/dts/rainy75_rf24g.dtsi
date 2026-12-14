@@ -9,3 +9,9 @@
         };
     };
 };
+
+/* Extend ZMK's &out ("Output Selection") in --rf24g builds without patching zmk-src:
+ * adds "2.4GHz Output" in ZMK Studio and 3-way USB -> 2.4 GHz -> BLE rotation on OUT_TOG. */
+&out {
+    compatible = "rainy,behavior-outputs-24g";
+};

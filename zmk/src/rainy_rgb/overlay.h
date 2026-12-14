@@ -26,6 +26,9 @@ enum rrgb_rf24g_state {
     RRGB_RF24G_PAIRING = 2,
 };
 void rrgb_overlay_set_rf24g(uint8_t state, uint32_t tick);
+/* Clear the F4 USB-orange state (called when output switches to BLE or a 2.4G
+ * reachability probe fails without finding a dongle). */
+void rrgb_overlay_clear_rf24g_usb(void);
 
 /* --- Indicator settings (config/cfg_table.c pushes them from the settings
  * registry; the defaults named here also hold without CONFIG_RAINY75_CONFIG) */

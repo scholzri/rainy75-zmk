@@ -477,14 +477,92 @@ static void test_rf24g_indicator(void) {
         rrgb_overlay_render(px, 83, 200, 255);
         CHECK(eq(at(px, 1), (struct rrgb){20, 20, 20}));
 
-        /* Leaving 2.4 GHz immediately restores BLE slot indicator */
+        /* Leaving 2.4 GHz -> BLE immediately restores BLE slot indicator and clears F4 */
         rrgb_overlay_set_rf24g(RRGB_RF24G_OFF, 205);
+        rrgb_overlay_clear_rf24g_usb();
         CHECK(rrgb_overlay_active(205));
         CHECK(rrgb_overlay_suppress_effect(205));
+        fill(px, 20);
+        rrgb_overlay_render(px, 83, 205, 255);
+        CHECK(eq(at(px, POS_F4), (struct rrgb){20, 20, 20})); /* F4 not orange on BLE */
         rrgb_ble_set_output_ble(false);
     }
 
+    /* Leaving 2.4 GHz -> USB shows warm orange ONLY on F4 (even if BLE reconnects in bg) */
+    {
+        static const uint8_t ble_bg[3] = {
+            RRGB_BLE_CONNECTED, RRGB_BLE_EMPTY, RRGB_BLE_EMPTY
+        };
+        rrgb_overlay_init(true);
+        rrgb_ble_set_usb_orange(true);
+        rrgb_ble_set_output_ble(false);
+        rrgb_ble_set_slots(ble_bg, 0, 50);
+        rrgb_overlay_set_rf24g(RRGB_RF24G_ACTIVE, 100);
+        rrgb_overlay_set_rf24g(RRGB_RF24G_OFF, 110);
+        CHECK(rrgb_overlay_active(110));
+        fill(px, 20);
+        rrgb_overlay_render(px, 83, 110, 255);
+        CHECK(eq(at(px, POS_F4), (struct rrgb){255, 110, 0})); /* 1.5 s orange confirm */
+        CHECK(eq(at(px, 1), (struct rrgb){20, 20, 20}));       /* F1 NOT orange too! */
+        CHECK(!rrgb_overlay_active(200));                      /* flash expired */
+
+        rrgb_overlay_set_fn(true);
+        fill(px, 20);
+        rrgb_overlay_render(px, 83, 200, 255);
+        CHECK(eq(at(px, POS_F4), (struct rrgb){255, 110, 0})); /* Fn hold: F4 orange */
+        CHECK(!eq(at(px, 1), (struct rrgb){255, 110, 0}));     /* F1 NOT orange! */
+
+        /* Switching to BLE clears the stale 2.4G-USB orange state */
+        rrgb_overlay_clear_rf24g_usb();
+        rrgb_ble_set_output_ble(true);
+        rrgb_overlay_set_fn(false);
+        CHECK(!rrgb_overlay_active(210));
+        /* Returning to USB after BLE must NOT revive F4 orange */
+        rrgb_ble_set_output_ble(false);
+        rrgb_overlay_set_fn(true);
+        fill(px, 20);
+        rrgb_overlay_render(px, 83, 220, 255);
+        CHECK(!eq(at(px, POS_F4), (struct rrgb){255, 110, 0}));
+        rrgb_overlay_set_fn(false);
+    }
+
+    /* USB-orange mode on BLE slots (F1..F3): blue on BLE, orange on USB + 1.5 s confirm */
+    {
+        static const uint8_t ble_conn[3] = {
+            RRGB_BLE_CONNECTED, RRGB_BLE_CONNECTED, RRGB_BLE_EMPTY
+        };
+        rrgb_overlay_init(true);
+        rrgb_ble_set_usb_orange(true);
+        rrgb_ble_set_output_ble(true);
+        rrgb_ble_set_slots(ble_conn, 0, 10);
+
+        /* Wait past initial connected solid+fade (125 frames) */
+        rrgb_overlay_set_fn(true);
+        fill(px, 0);
+        rrgb_overlay_render(px, 83, 200, 255);
+        CHECK(eq(at(px, 1), (struct rrgb){0, 0, 255}));        /* F1 active BLE: bright blue */
+        CHECK(eq(at(px, 2), (struct rrgb){0, 0, RRGB_BLE_BG}));/* F2 bg BLE: dim blue */
+
+        /* Switch BLE -> USB: 1.5 s orange confirm on F1 (even without Fn) */
+        rrgb_overlay_set_fn(false);
+        rrgb_ble_set_output_ble(false);
+        rrgb_ble_set_slots(ble_conn, 0, 210);
+        CHECK(rrgb_overlay_active(220));
+        fill(px, 0);
+        rrgb_overlay_render(px, 83, 220, 255);
+        CHECK(eq(at(px, 1), (struct rrgb){255, 110, 0}));      /* F1 orange confirm */
+
+        /* After confirm expires, Fn hold shows ONLY active F1 bright orange; bg F2 stays dim blue */
+        rrgb_overlay_set_fn(true);
+        fill(px, 0);
+        rrgb_overlay_render(px, 83, 350, 255);
+        CHECK(eq(at(px, 1), (struct rrgb){255, 110, 0}));
+        CHECK(eq(at(px, 2), (struct rrgb){0, 0, RRGB_BLE_BG}));
+        rrgb_overlay_set_fn(false);
+    }
+
     /* Off: returns control to BLE/USB */
+    rrgb_overlay_init(true);
     rrgb_overlay_set_rf24g(RRGB_RF24G_OFF, 400);
     CHECK(!rrgb_overlay_active(400));
 }

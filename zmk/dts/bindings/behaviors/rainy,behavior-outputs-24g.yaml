@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Womier SK75 / Rainy 75 ZMK contributors
+# SPDX-License-Identifier: Apache-2.0
+
+description: Output selection behavior with 2.4 GHz dongle support
+
+compatible: "rainy,behavior-outputs-24g"
+
+include: one_param.yaml

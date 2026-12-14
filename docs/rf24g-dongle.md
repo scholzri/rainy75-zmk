@@ -23,10 +23,17 @@ RF24G_PAIR_ID=0xXXXXXXXX BUILD_DIR=build-rf24g ./build.sh -p -c --iso --rf24g --
 
 ### Controls
 
-- **`Fn+F4` (short press):** Toggle 2.4 GHz dongle mode ON / OFF (F4 lights solid green for 1.5 s and while `Fn` is held)
-- **`Fn+F4` (hold ≥ 2 s):** Enter 2.4 GHz dongle pairing mode (F4 blinks green; plug/replug the Evision dongle → F4 turns solid green on the Fn layer and typing works immediately)
-- **`Fn+F1` / `Fn+F2` / `Fn+F3`:** Switch to BLE profile 1 / 2 / 3 (exits 2.4 GHz cleanly)
-- **`Fn+Home`:** `&out OUT_TOG` (USB / BLE toggle)
+- **`Fn+Home` (`&out OUT_TOG` — Triple Toggle):** Deterministic 3-way output cycle **`USB → 2.4 GHz → BLE → USB`** (automatically skips only unpaired/unconnected transports; no unexpected timeout jumps).
+- **`Fn+F4` (short press):** Direct toggle for 2.4 GHz dongle mode ON / OFF (`F4` lights solid green for 1.5 s and while `Fn` is held).
+- **`Fn+F4` (hold ≥ 2 s):** Enter 2.4 GHz dongle pairing mode (`F4` blinks green; plug/replug the Evision dongle → `F4` turns solid green on the Fn layer and typing works immediately).
+- **`Fn+F1` / `Fn+F2` / `Fn+F3`:** Switch directly to BLE profile 1 / 2 / 3 (exits 2.4 GHz cleanly).
+- **ZMK Studio (`Output Selection`):** Exposes `Toggle Outputs`, `USB Output`, `BLE Output`, and **`2.4GHz Output`** (out-of-tree `rainy,behavior-outputs-24g` override, zero patches to `zmk-src`).
+
+### Transport Status LEDs (`F1–F4`, while `Fn` is held + 1.5 s switch confirmation)
+
+- **Bluetooth active:** Active slot (`F1–F3`) = **bright blue**; background connected BLE slots = dim blue; `F4` neutral.
+- **2.4 GHz active:** `F4` = **bright green** (blinks green while pairing); `F1–F3` neutral.
+- **USB active:** Exactly **one** key — the paused active wireless slot (`F1–F3` when coming from BLE, or `F4` when coming from 2.4 GHz) — lights **bright orange** (background BLE slots remain dim blue).
 
 ---
 
