@@ -353,7 +353,8 @@ static void rf24g_rx_work_handler(struct k_work *work)
 		}
 
 		if (changed && res.kind == RF24G_RX_PAIR_ACK) {
-			LOG_INF("2.4G paired! pair_id=0x%08x", res.pair_id);
+			LOG_INF("2.4G paired! pair_id=0x%08x dev=0x%08x extra=0x%02x",
+				res.pair_id, g_state.device_id, (unsigned int)res.pair_extra);
 			settings_save_one("rf24g/pair_id", &res.pair_id, sizeof(res.pair_id));
 			apply_access_code();
 			update_rgb_status();

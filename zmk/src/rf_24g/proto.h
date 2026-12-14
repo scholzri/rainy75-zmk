@@ -37,9 +37,6 @@ extern const uint8_t rf24g_channels[RF24G_NUM_CHANNELS];
 /* Normal-mode Pipe 0 Access Code LSB mask (XIP 0x20009998) */
 #define RF24G_NORM_AC_LSB  0x77u
 
-/* Fixed 4-byte Pairing Magic Signature (RAM 0x807E5, echoed in RX[21..24]) */
-#define RF24G_PAIR_MAGIC   0x0C0C0C0Cu
-
 /* Telink B91 RF DMA frame sizes */
 #define RF24G_DATA_FRAME_LEN 54u  /* 4B DMA hdr + 2B RF hdr + 48B FEC payload */
 #define RF24G_PAIR_FRAME_LEN 32u  /* 4B DMA hdr + 28B pairing payload */
@@ -164,9 +161,10 @@ static inline bool rf24g_rx_pkt_crc_ok(const uint8_t *pkt, size_t max_entry_len,
 	return (pkt[rf_len + 14u] & 0x01u) == 0u;
 }
 
-/* RX packet parser (rx points to start of DMA RX entry, rx[6..] = RF payload) */
+/* RX packet parser (rx points to start of DMA RX entry, rx[6..] = RF payload).
+ * In pairing_mode, rx[21..24] must echo expected_device_id (Stock ILM 0x19E0..0x19E8). */
 bool rf24g_parse_rx(const uint8_t *rx, size_t rx_len, bool pairing_mode,
-		    struct rf24g_rx_result *res);
+		    uint32_t expected_device_id, struct rf24g_rx_result *res);
 
 /* State machine + ring queue */
 void rf24g_state_init(struct rf24g_state *st, uint32_t device_id, uint32_t pair_id);

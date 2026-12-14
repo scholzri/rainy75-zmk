@@ -155,7 +155,9 @@ size_t rf24g_build_nkro_hid(uint8_t out[RF24G_TX_BUF_SIZE], uint8_t seq,
 size_t rf24g_build_pair_req(uint8_t out[RF24G_TX_BUF_SIZE], uint32_t device_id,
 			    bool active_pair)
 {
-	/* Verified byte-for-byte from SK75_V0104_ORIGINAL.bin RAM 0x807D8 & XIP 0x20011474 */
+	/* Verified from SK75_V0104_ORIGINAL.bin RAM 0x807D8, ILM 0x44E0..0x4554 & XIP 0x20011474:
+	 *   out[9..12]  = 4-byte FW info/CRC token (0 here; stock copies 0x80918)
+	 *   out[13..16] = 32-bit device_id (overwrites static 0x0C0C0C0C placeholder at ILM 0x4554) */
 	memset(out, 0, RF24G_TX_BUF_SIZE);
 
 	put_le32(&out[0], 0x00400007u);
@@ -164,21 +166,23 @@ size_t rf24g_build_pair_req(uint8_t out[RF24G_TX_BUF_SIZE], uint32_t device_id,
 	out[6] = 0x57u;
 	out[7] = active_pair ? 0x10u : 0x80u;
 	out[8] = 0x02u; /* Device type = Keyboard */
-	put_le32(&out[9], device_id);
-	put_le32(&out[13], RF24G_PAIR_MAGIC);
+	put_le32(&out[9], 0u);
+	put_le32(&out[13], device_id);
 
 	return RF24G_PAIR_FRAME_LEN;
 }
 
 bool rf24g_parse_rx(const uint8_t *rx, size_t rx_len, bool pairing_mode,
-		    struct rf24g_rx_result *res)
+		    uint32_t expected_device_id, struct rf24g_rx_result *res)
 {
 	if (!rx || !res) {
 		return false;
 	}
 	memset(res, 0, sizeof(*res));
 
-	/* 1. Pairing ACK (ILM 0x01910 / F:0x019C0..0x01A1C) */
+	/* 1. Pairing ACK (ILM 0x01910 / F:0x019C0..0x01A1C):
+	 *    rx[8] == 0x80, rx[17..20] == dongle pair_id,
+	 *    rx[21..24] == echoed keyboard device_id (0x807E5 = PAIR_REQ[13..16]). */
 	if (pairing_mode) {
 		if (rx_len < 25u) {
 			return false;
@@ -186,7 +190,7 @@ bool rf24g_parse_rx(const uint8_t *rx, size_t rx_len, bool pairing_mode,
 		if (rx[8] != RF24G_ACK_PAIR_TYPE) {
 			return false;
 		}
-		if (get_le32(&rx[21]) != RF24G_PAIR_MAGIC) {
+		if (get_le32(&rx[21]) != expected_device_id) {
 			return false;
 		}
 		res->kind = RF24G_RX_PAIR_ACK;
@@ -349,7 +353,7 @@ bool rf24g_on_rx(struct rf24g_state *st, const uint8_t *rx, size_t rx_len,
 
 	st->tx_in_flight = false;
 
-	if (!rf24g_parse_rx(rx, rx_len, pairing, &res)) {
+	if (!rf24g_parse_rx(rx, rx_len, pairing, st->device_id, &res)) {
 		/* Unparseable/corrupted RX behaves like a missed slot (stock 0x11598) */
 		rf24g_on_timeout(st);
 		return false;

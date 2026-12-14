@@ -3,9 +3,9 @@
 Opt-in, clean-room **Telink Private 2M (2 Mbps GFSK)** 2.4 GHz wireless transport for the unmodified stock **Evision USB dongle (`VID 320F / PID 5088`)** — zero proprietary blobs, zero patches to `zmk-src`, off by default (`CONFIG_RAINY75_RF_24G=n`).
 
 > **Hardware test scope & honest status:**
-> - **Tested hardware:** Verified on a physical **Womier SK75 ISO-DE** (Telink TLSR9511 sibling board on the same Evision platform) with its stock Evision `320F:5088` USB dongle. Not yet hardware-tested on a physical Rainy 75 Pro (build compatibility verified for `--iso --rf24g` and `--ansi`).
-> - **Verified on hardware:** Live wireless typing, smooth held-key repeat (e.g. Backspace), `BLE ↔ 2.4 GHz ↔ USB` round-trip switching (including BLE PIN pairing & `Fn+Del` bond clear), `Fn+F4` mode toggle + isolated green F4 LED indicator, USB-Safe-Boot recovery, and MCUboot `--test-image` power-cycle rollback — **using the keyboard's existing factory `pair_id` extracted from stock flash `0xFB020`**.
-> - **Implemented, NOT yet hardware-tested:** Live re-pairing (`Fn+F4` hold ≥ 2 s), deep-sleep wake-up in 2.4 GHz mode, and long-term battery life comparison.
+> - **Tested hardware:** Verified on a physical **Womier SK75 ISO-DE** (Telink TLSR9511 sibling board on the same Evision platform) with its stock Evision `320F:5088` USB dongle. Not yet hardware-tested on a physical Rainy 75 Pro (build compatibility verified for `--iso --rf24g`, `--ansi --rf24g`, and `--iso`).
+> - **Verified on hardware:** **Zero-config live dongle pairing** (built with `CONFIG_RAINY75_RF_24G_DEFAULT_PAIR_ID=0x0`: `Fn+F4` hold ≥ 2 s → F4 blinks green → replug `320F:5088` dongle → F4 solid green on Fn layer → immediate wireless typing), smooth held-key repeat (e.g. Backspace), ~4 m error-free wireless range, `BLE ↔ 2.4 GHz ↔ USB` round-trip switching (including BLE PIN pairing & `Fn+Del` bond clear), `Fn+F4` mode toggle + isolated green F4 LED indicator, USB-Safe-Boot recovery, and MCUboot `--test-image` power-cycle rollback.
+> - **Not yet hardware-tested:** Deep-sleep wake-up (`CONFIG_RAINY75_SLEEP=y`) in 2.4 GHz mode and long-term battery life comparison.
 
 ---
 
@@ -24,27 +24,30 @@ RF24G_PAIR_ID=0xXXXXXXXX BUILD_DIR=build-rf24g ./build.sh -p -c --iso --rf24g --
 ### Controls
 
 - **`Fn+F4` (short press):** Toggle 2.4 GHz dongle mode ON / OFF (F4 lights solid green for 1.5 s and while `Fn` is held)
-- **`Fn+F4` (hold ≥ 2 s):** Enter 2.4 GHz dongle pairing mode (F4 blinks green) — *untested on live dongle*
+- **`Fn+F4` (hold ≥ 2 s):** Enter 2.4 GHz dongle pairing mode (F4 blinks green; plug/replug the Evision dongle → F4 turns solid green on the Fn layer and typing works immediately)
 - **`Fn+F1` / `Fn+F2` / `Fn+F3`:** Switch to BLE profile 1 / 2 / 3 (exits 2.4 GHz cleanly)
 - **`Fn+Home`:** `&out OUT_TOG` (USB / BLE toggle)
 
 ---
 
-## 2. Reusing Your Factory Dongle `pair_id` (Before First ZMK Boot)
+## 2. Pairing with Your Evision 2.4 GHz Dongle
 
-Because live pairing (`Fn+F4` hold ≥ 2 s) has not been hardware-verified yet, you can extract your keyboard's existing 32-bit factory `pair_id` so the stock dongle works immediately without re-pairing.
+No flash dump or compile-time `RF24G_PAIR_ID` is required:
 
-> **Timing matters:** Stock Evision firmware stores the pairing record in flash sector `0xFB000`. Because ZMK's NVS `storage` partition occupies `0xF0000..0xFE000`, booting ZMK for the first time can overwrite `0xFB000`. Read `0xFB000` **during the Stage-1 OTA bridge step** (after flashing `bridge_ota.bin`, **before** committing `combined.bin` and booting ZMK).
+1. Unplug the Evision `320F:5088` USB dongle from your PC.
+2. Hold **`Fn+F4` for ≥ 2 s** — **F4** blinks **green** (pairing mode).
+3. Plug the dongle back into the PC — pairing finishes automatically (`2.4G paired!`), persists the dongle's `pair_id` in Zephyr NVS (`rf24g/pair_id`), switches **F4** to **solid green** (on the Fn layer), and wireless typing works immediately.
 
-1. While the OTA bridge is running on `/dev/ttyACM0`, read the first 64 bytes of `0xFB000` (read-only):
-   ```bash
-   python3 reverse/tools/restore_original.py --read 0xFB000 64 --port /dev/ttyACM0
-   ```
-2. Read the 4-byte **little-endian** `pair_id` at **`0x0FB020`**:
-   ```text
-   0FB020: 78 56 34 12 00 00 00 00 ...   ->   RF24G_PAIR_ID=0x12345678
-   ```
-3. Keep your `pair_id` **private and local** (never commit it to git); pass it only via `RF24G_PAIR_ID=0x...` at build time.
+### Optional: Pre-configuring an Existing Factory `pair_id` via `RF24G_PAIR_ID`
+
+If you want a fresh build to recognize an already-paired dongle without running `Fn+F4` hold ≥ 2 s, you can optionally read the 4-byte little-endian `pair_id` at `0x0FB020` **during the Stage-1 OTA bridge step** (before first ZMK boot, since ZMK's NVS `storage` partition occupies `0xF0000..0xFE000`):
+
+```bash
+python3 reverse/tools/restore_original.py --read 0xFB000 64 --port /dev/ttyACM0
+# 0FB020: 78 56 34 12 ... -> RF24G_PAIR_ID=0x12345678
+```
+
+Keep any extracted `pair_id` **private and local** (never commit it to git); pass it only via `RF24G_PAIR_ID=0x...` at build time.
 
 ---
 

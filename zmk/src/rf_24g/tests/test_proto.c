@@ -62,25 +62,27 @@ static void test_access_codes(void)
 static void test_pair_req_matches_stock_ram(void)
 {
 	uint8_t buf[RF24G_TX_BUF_SIZE];
-	size_t n = rf24g_build_pair_req(buf, 0x00000000u, false);
+	/* Static .data template at RAM 0x807D8..0x807E8 before ILM 0x4554 writes device_id
+	 * uses placeholder 0x0C0C0C0C at out[13..16]. Verify exact byte layout. */
+	size_t n = rf24g_build_pair_req(buf, 0x0C0C0C0Cu, false);
 
-	/* Compare byte-for-byte with SK75_V0104_ORIGINAL.bin RAM 0x807D8..0x807E8 */
 	static const uint8_t stock_pair[17] = {
 		0x07, 0x00, 0x40, 0x00, /* DMA header 0x00400007 */
 		0x18, 0x02,             /* RF len=24, hdr=0x02 */
 		0x57, 0x80, 0x02,       /* Magic 0x57, subcmd 0x80, type 0x02 */
-		0x00, 0x00, 0x00, 0x00, /* device_id */
-		0x0C, 0x0C, 0x0C, 0x0C  /* Pairing signature */
+		0x00, 0x00, 0x00, 0x00, /* FW info/CRC token */
+		0x0C, 0x0C, 0x0C, 0x0C  /* device_id slot (RAM 0x807E5) */
 	};
 	CHECK(n == RF24G_PAIR_FRAME_LEN);
 	CHECK(memcmp(buf, stock_pair, sizeof(stock_pair)) == 0);
 
-	/* Active pair request (Fn+F4 long press) sets buf[7] = 0x10 and embeds dev_id */
+	/* Active pair request (Fn+F4 long press) sets buf[7] = 0x10 and puts device_id
+	 * at buf[13..16] (Stock ILM 0x4554: sw a5, 13(s1)), NOT buf[9..12]. */
 	n = rf24g_build_pair_req(buf, 0x02AABBCCu, true);
 	CHECK(n == RF24G_PAIR_FRAME_LEN);
 	CHECK(buf[7] == 0x10u);
-	CHECK(buf[9] == 0xCCu && buf[10] == 0xBBu && buf[11] == 0xAAu && buf[12] == 0x02u);
-	CHECK(buf[13] == 0x0Cu && buf[16] == 0x0Cu);
+	CHECK(buf[9] == 0x00u && buf[10] == 0x00u && buf[11] == 0x00u && buf[12] == 0x00u);
+	CHECK(buf[13] == 0xCCu && buf[14] == 0xBBu && buf[15] == 0xAAu && buf[16] == 0x02u);
 }
 
 static void test_short_hid_triple_fec(void)
@@ -153,14 +155,14 @@ static void test_rx_ack_and_fec_recovery(void)
 	rx[12] ^= 0xFFu;
 
 	struct rf24g_rx_result res;
-	CHECK(rf24g_parse_rx(rx, sizeof(rx), false, &res));
+	CHECK(rf24g_parse_rx(rx, sizeof(rx), false, 0u, &res));
 	CHECK(res.kind == RF24G_RX_SHORT_ACK);
 	CHECK(res.seq == 0x19u);
 	CHECK(res.hid_leds == 0x03u);
 
 	/* Corrupt copy 3 as well -> must fail */
 	rx[18] ^= 0x01u;
-	CHECK(!rf24g_parse_rx(rx, sizeof(rx), false, &res));
+	CHECK(!rf24g_parse_rx(rx, sizeof(rx), false, 0u, &res));
 }
 
 static void test_rx_pairing_ack(void)
@@ -171,18 +173,19 @@ static void test_rx_pairing_ack(void)
 	rx[14] = 0xAAu;
 	/* pair_id = 0xDEADBEEF at rx[17..20] */
 	rx[17] = 0xEFu; rx[18] = 0xBEu; rx[19] = 0xADu; rx[20] = 0xDEu;
-	/* magic 0x0C0C0C0C at rx[21..24] */
-	rx[21] = 0x0Cu; rx[22] = 0x0Cu; rx[23] = 0x0Cu; rx[24] = 0x0Cu;
+	/* echoed device_id = 0x02AABBCC at rx[21..24] */
+	rx[21] = 0xCCu; rx[22] = 0xBBu; rx[23] = 0xAAu; rx[24] = 0x02u;
 
 	struct rf24g_rx_result res;
-	CHECK(rf24g_parse_rx(rx, sizeof(rx), true, &res));
+	CHECK(rf24g_parse_rx(rx, sizeof(rx), true, 0x02AABBCCu, &res));
 	CHECK(res.kind == RF24G_RX_PAIR_ACK);
 	CHECK(res.pair_id == 0xDEADBEEFu);
 	CHECK(res.pair_extra == 0xAAu);
 
-	/* Wrong magic rejected */
-	rx[24] = 0x0Du;
-	CHECK(!rf24g_parse_rx(rx, sizeof(rx), true, &res));
+	/* Mismatched echoed device_id rejected (prevents accepting another device's ACK) */
+	CHECK(!rf24g_parse_rx(rx, sizeof(rx), true, 0x02112233u, &res));
+	rx[24] = 0x03u;
+	CHECK(!rf24g_parse_rx(rx, sizeof(rx), true, 0x02AABBCCu, &res));
 }
 
 static void test_state_machine_flow(void)
@@ -208,11 +211,11 @@ static void test_state_machine_flow(void)
 	rf24g_on_timeout(&st);
 	CHECK(st.ch_idx == 4);
 
-	/* Pairing ACK transitions straight to NORMAL with new pair_id and resets timeout_cnt */
+	/* Pairing ACK echoes st.device_id (0x02112233) at rx[21..24] and transitions to NORMAL */
 	uint8_t pair_rx[32] = {0};
 	pair_rx[8] = RF24G_ACK_PAIR_TYPE;
 	pair_rx[17] = 0x78u; pair_rx[18] = 0x56u; pair_rx[19] = 0x34u; pair_rx[20] = 0x12u;
-	pair_rx[21] = 0x0Cu; pair_rx[22] = 0x0Cu; pair_rx[23] = 0x0Cu; pair_rx[24] = 0x0Cu;
+	pair_rx[21] = 0x33u; pair_rx[22] = 0x22u; pair_rx[23] = 0x11u; pair_rx[24] = 0x02u;
 	struct rf24g_rx_result res;
 	CHECK(rf24g_on_rx(&st, pair_rx, sizeof(pair_rx), &res));
 	CHECK(st.mode == RF24G_MODE_NORMAL);
