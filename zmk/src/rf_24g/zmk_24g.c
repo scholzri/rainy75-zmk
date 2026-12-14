@@ -63,9 +63,10 @@ BUILD_ASSERT(sizeof(((struct zmk_hid_keyboard_report_body *)0)->keys) >= 15u,
 /* Watchdog threshold: STX2RX + 400 us RX wait finishes in < 1 ms */
 #define RF24G_TX_WATCHDOG_MS 3u
 
-/* Wait long enough at boot for USB enumeration (~0.3-1.0 s) so USB-Safe-Boot
- * reliably detects a connected USB host before auto-restoring 2.4 GHz mode. */
-#define RF24G_BOOT_RESTORE_DELAY_MS 3000u
+/* Wait long enough at boot for USB enumeration (~0.15-0.5 s) so USB-Safe-Boot
+ * reliably detects a connected USB host before auto-restoring 2.4 GHz mode,
+ * while keeping wake-up from deep sleep responsive. */
+#define RF24G_BOOT_RESTORE_DELAY_MS 1500u
 
 /* Keep-alive / LED poll interval in idle ms (matches Stock XIP 0x200118AA: > 9 ticks = 10 ms) */
 #define RF24G_IDLE_POLL_MS 10u

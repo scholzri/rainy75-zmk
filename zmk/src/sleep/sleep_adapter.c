@@ -49,6 +49,9 @@
 #include "config/cfg_registry.h"
 #include "config/cfg_table.h"
 #endif
+#if IS_ENABLED(CONFIG_RAINY75_RF_24G)
+#include "rf_24g/zmk_24g.h"
+#endif
 #include "sleep/sleep_policy.h"
 
 LOG_MODULE_REGISTER(rainy75_sleep, CONFIG_LOG_DEFAULT_LEVEL);
@@ -148,6 +151,15 @@ static bool usb_host(uint32_t now) {
         break;
     default:
         break;
+    }
+#endif
+#if IS_ENABLED(CONFIG_RAINY75_RF_24G)
+    if (rf24g_is_enabled()) {
+        /* 2.4 GHz dongle is wireless output just like BLE: typing cannot wake
+         * a suspended USB host, so apply the same suspended-USB sleep grace. */
+        output_ble = true;
+        output = "rf24g";
+        output_code = 3;
     }
 #endif
     if (!(suspended && output_ble)) {
