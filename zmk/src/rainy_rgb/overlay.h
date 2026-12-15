@@ -16,6 +16,7 @@ void rrgb_overlay_set_fn(bool active);
 void rrgb_overlay_set_battery(uint8_t pct);
 void rrgb_overlay_battery_show(uint32_t tick);   /* start the 3 s gauge window */
 
+#ifdef CONFIG_RAINY75_RF_24G
 /* 2.4 GHz dongle status on F4:
  *   OFF     = inactive (F4 belongs to BLE/USB indicator as usual)
  *   ACTIVE  = F4 solid green for 1.5 s confirmation flash and while Fn is held
@@ -29,6 +30,7 @@ void rrgb_overlay_set_rf24g(uint8_t state, uint32_t tick);
 /* Clear the F4 USB-orange state (called when output switches to BLE or a 2.4G
  * reachability probe fails without finding a dongle). */
 void rrgb_overlay_clear_rf24g_usb(void);
+#endif
 
 /* --- Indicator settings (config/cfg_table.c pushes them from the settings
  * registry; the defaults named here also hold without CONFIG_RAINY75_CONFIG) */

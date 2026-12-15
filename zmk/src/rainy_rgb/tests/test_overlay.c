@@ -62,7 +62,11 @@ static void test_ble(void) {
     for (int i = 0; i < 83; i++) { px[i] = (struct rrgb){50, 50, 50}; }
     rrgb_overlay_render(px, 83, t, 255);
     for (int s = 0; s < 3; s++) { CHECK(eq(at(px, POS_F(s)), white(RRGB_BLE_VDIM))); }
+#ifdef CONFIG_RAINY75_RF_24G
+    CHECK(eq(at(px, POS_F4), white(255)));       /* F4 belongs to 2.4 GHz, stays Fn white */
+#else
     CHECK(eq(at(px, POS_F4), white(RRGB_BLE_OUT)));
+#endif
     CHECK(eq(at(px, 0), white(255)));            /* ESC: Fn white */
     CHECK(eq(at(px, POS_F5), white(255)));       /* F5: Fn white */
     CHECK(eq(at(px, 13), white(255)));           /* BT_CLR key: Fn white */
@@ -77,8 +81,12 @@ static void test_ble(void) {
     CHECK(eq(at(px, POS_F(0)), blue(RRGB_BLE_BRIGHT)));
     CHECK(eq(at(px, POS_F(1)), blue(RRGB_BLE_VDIM)));
     CHECK(eq(at(px, POS_F(2)), white(RRGB_BLE_VDIM)));
+#ifdef CONFIG_RAINY75_RF_24G
+    CHECK(eq(at(px, POS_F4), white(255)));       /* F4 belongs to 2.4 GHz, not BLE cyan */
+#else
     CHECK(!eq(at(px, POS_F4), at(px, POS_F(0))));              /* F4 distinct from the slot */
     CHECK(eq(at(px, POS_F4), (struct rrgb){0, RRGB_BLE_OUT, RRGB_BLE_OUT}));   /* cyan */
+#endif
     CHECK(eq(at(px, POS_F5), white(255)));
 
     /* Fn released, everything connected and settled: nothing to draw */
@@ -370,7 +378,11 @@ static void test_fn_highlight_off_ble(void) {
     fill(px, 50);
     rrgb_overlay_render(px, 83, 1000, 255);
     for (int s = 0; s < 3; s++) { CHECK(eq(at(px, POS_F(s)), white(RRGB_BLE_VDIM))); }
+#ifdef CONFIG_RAINY75_RF_24G
+    CHECK(eq(at(px, POS_F4), white(50)));        /* F4 belongs to 2.4 GHz, effect untouched */
+#else
     CHECK(eq(at(px, POS_F4), white(RRGB_BLE_OUT)));
+#endif
     CHECK(eq(at(px, 0), white(50)));             /* Esc: the effect, no Fn white */
     CHECK(eq(at(px, 31), white(50)));            /* Q: the effect, not dark */
     rrgb_overlay_set_fn(false);
@@ -419,6 +431,7 @@ static void test_bat_low_render(void) {
     rrgb_overlay_set_battery(0);
 }
 
+#ifdef CONFIG_RAINY75_RF_24G
 /* 2.4 GHz dongle status on F4: solid green during 1.5 s confirmation flash and
  * while Fn is held; fast-blinking green while pairing (even when RGB is off). */
 static void test_rf24g_indicator(void) {
@@ -566,6 +579,7 @@ static void test_rf24g_indicator(void) {
     rrgb_overlay_set_rf24g(RRGB_RF24G_OFF, 400);
     CHECK(!rrgb_overlay_active(400));
 }
+#endif
 
 int main(void) {
     struct rrgb px[83];
@@ -646,6 +660,8 @@ int main(void) {
     test_fn_highlight_off_ble();
     test_bat_low_alpha();
     test_bat_low_render();
+#ifdef CONFIG_RAINY75_RF_24G
     test_rf24g_indicator();
+#endif
     DONE();
 }

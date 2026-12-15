@@ -172,9 +172,11 @@ static void rrgb_ble_refresh(struct k_work *work) {
         last_active = active;
         last_out = out_ble;
     }
+#if IS_ENABLED(CONFIG_RAINY75_RF_24G)
     if (out_ble) {
         rrgb_overlay_clear_rf24g_usb();
     }
+#endif
     rrgb_ble_set_output_ble(out_ble);
     rrgb_ble_set_slots(st, active, tick);
 }

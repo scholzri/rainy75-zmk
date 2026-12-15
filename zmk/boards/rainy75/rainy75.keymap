@@ -2,7 +2,9 @@
 #include <rainy_rgb.dtsi>
 #include <rainy75_ble.dtsi>
 #include <rainy75_os_key.dtsi>
+#ifdef RAINY75_RF24G
 #include <rainy75_rf24g.dtsi>
+#endif
 #include <dt-bindings/rainy_rgb.h>
 #include <dt-bindings/zmk/keys.h>
 #include <dt-bindings/zmk/bt.h>
@@ -74,7 +76,7 @@
 		fn_layer {
 			/* Fn Layer — Layer 1
 			 * Fn+F1/F2/F3 = BT profile 1/2/3, also switches the output from USB to BLE
-			 * Fn+F4 = Output toggle (USB/BLE)
+			 * Fn+F4 = 2.4 GHz dongle toggle/pair (--rf24g), else USB/BLE toggle
 			 * Fn+F5-F12 = Media keys
 			 * Fn+ESC = Studio unlock (press to allow ZMK Studio keymap editing)
 			 * Fn+Backspace = RGB toggle

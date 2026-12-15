@@ -92,11 +92,13 @@ void rrgb_ble_init(const struct rrgb_ble_keys *keys);
  * the number row. */
 void rrgb_ble_set_slots(const uint8_t state[3], uint8_t active, uint32_t tick);
 void rrgb_ble_set_output_ble(bool ble);
+#ifdef CONFIG_RAINY75_RF_24G
 bool rrgb_ble_is_output_ble(void);
 /* When enabled (used by --rf24g builds where F4 belongs to 2.4 GHz), connected
  * BLE slots render in warm orange while output is USB instead of blue, and
  * BLE <-> USB switches show a 1.5 s confirmation flash in orange/blue. */
 void rrgb_ble_set_usb_orange(bool on);
+#endif
 void rrgb_ble_set_fn(bool held);
 /* ind.passkey_guide (default on). Off: the digits, the Enter pulse and the
  * red digit flash are not drawn, and none of them keeps the overlay active

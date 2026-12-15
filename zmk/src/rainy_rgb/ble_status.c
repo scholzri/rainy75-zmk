@@ -30,7 +30,15 @@
  * writer per variable; render/active run on the render thread. Single
  * core, so a torn read is a one-frame glitch. */
 
-enum anim_kind { ANIM_NONE = 0, ANIM_CONN, ANIM_FLASH, ANIM_SELECT, ANIM_USB_SWITCH };
+enum anim_kind {
+	ANIM_NONE = 0,
+	ANIM_CONN,
+	ANIM_FLASH,
+	ANIM_SELECT,
+#ifdef CONFIG_RAINY75_RF_24G
+	ANIM_USB_SWITCH,
+#endif
+};
 
 struct slot_anim {
 	uint8_t kind;    /* enum anim_kind, kept after expiry (flash/confirm end = blink origin) */
@@ -43,8 +51,10 @@ static volatile uint8_t s_active = RRGB_BLE_NONE;
 static volatile uint32_t s_steady_t0;    /* active slot's last steady event */
 static volatile bool s_first_poll;       /* next set_slots is boot/wake: an event */
 static volatile bool s_output_ble;
+#ifdef CONFIG_RAINY75_RF_24G
 static volatile bool s_prev_out_ble;
 static volatile bool s_usb_orange;       /* show connected BLE slots in orange while on USB */
+#endif
 static volatile bool s_fn;
 static struct slot_anim s_anim[RRGB_BLE_SLOTS];
 
@@ -67,7 +77,9 @@ static struct rrgb blue(uint8_t v)   { return (struct rrgb){0, 0, v}; }
 static struct rrgb white(uint8_t v)  { return (struct rrgb){v, v, v}; }
 static struct rrgb red(uint8_t v)    { return (struct rrgb){v, 0, 0}; }
 static struct rrgb cyan(uint8_t v)   { return (struct rrgb){0, v, v}; }
+#ifdef CONFIG_RAINY75_RF_24G
 static struct rrgb orange(uint8_t v) { return (struct rrgb){v, (uint8_t)((uint16_t)v * 110u / 255u), 0}; }
+#endif
 
 /* Triangle: RRGB_BLE_BRIGHT at phase 0, 0 at half period. */
 static uint8_t tri(int32_t dt, uint32_t period) {
@@ -82,7 +94,10 @@ static bool anim_running(uint8_t s, uint32_t tick) {
 	case ANIM_CONN:  return dt >= 0 && dt < RRGB_BLE_CONN_SOLID + RRGB_BLE_CONN_FADE;
 	case ANIM_FLASH: return dt >= 0 && dt < RRGB_BLE_FLASH_TOTAL;
 	case ANIM_SELECT:
-	case ANIM_USB_SWITCH: return dt >= 0 && dt < RRGB_BLE_SELECT_TOTAL;
+#ifdef CONFIG_RAINY75_RF_24G
+	case ANIM_USB_SWITCH:
+#endif
+		return dt >= 0 && dt < RRGB_BLE_SELECT_TOTAL;
 	default:         return false;
 	}
 }
@@ -109,8 +124,11 @@ static bool df_running(uint32_t tick) {
 static uint32_t steady_origin(uint8_t s) {
 	uint32_t origin = s_steady_t0;
 	uint32_t len = s_anim[s].kind == ANIM_FLASH      ? RRGB_BLE_FLASH_TOTAL
-		     : (s_anim[s].kind == ANIM_SELECT ||
-			s_anim[s].kind == ANIM_USB_SWITCH) ? RRGB_BLE_SELECT_TOTAL : 0;
+		     : (s_anim[s].kind == ANIM_SELECT
+#ifdef CONFIG_RAINY75_RF_24G
+			|| s_anim[s].kind == ANIM_USB_SWITCH
+#endif
+			) ? RRGB_BLE_SELECT_TOTAL : 0;
 	if (len) {
 		uint32_t end = s_anim[s].t0 + len;
 		if (since(end, origin) > 0) { origin = end; }
@@ -154,8 +172,10 @@ void rrgb_ble_init(const struct rrgb_ble_keys *keys) {
 	s_steady_t0 = 0;
 	s_first_poll = true;
 	s_output_ble = false;
+#ifdef CONFIG_RAINY75_RF_24G
 	s_prev_out_ble = false;
 	s_usb_orange = false;
+#endif
 	s_fn = false;
 	s_pk_on = false;
 	s_pk_digits = 0;
@@ -185,23 +205,28 @@ void rrgb_ble_set_slots(const uint8_t state[3], uint8_t active, uint32_t tick) {
 	}
 	if (switched && !(s_anim[active].kind == ANIM_CONN && anim_running(active, tick))) {
 		start_anim(active, ANIM_SELECT, tick);   /* explicit profile switch: confirm */
-	} else if (!first && s_usb_orange && active < RRGB_BLE_SLOTS &&
-		   s_prev_out_ble != s_output_ble &&
-		   !(s_anim[active].kind == ANIM_CONN && anim_running(active, tick))) {
+	}
+#ifdef CONFIG_RAINY75_RF_24G
+	else if (!first && s_usb_orange && active < RRGB_BLE_SLOTS &&
+		 s_prev_out_ble != s_output_ble &&
+		 !(s_anim[active].kind == ANIM_CONN && anim_running(active, tick))) {
 		if (!s_output_ble && s_state[active] == RRGB_BLE_CONNECTED) {
 			start_anim(active, ANIM_USB_SWITCH, tick);   /* BLE -> USB: orange confirm */
 		} else if (s_output_ble) {
 			start_anim(active, ANIM_SELECT, tick);       /* USB -> BLE: blue confirm */
 		}
 	}
-	s_active = active;
 	s_prev_out_ble = s_output_ble;
+#endif
+	s_active = active;
 	if (steady_changed) { s_steady_t0 = tick; }
 }
 
 void rrgb_ble_set_output_ble(bool ble)   { s_output_ble = ble; }
+#ifdef CONFIG_RAINY75_RF_24G
 bool rrgb_ble_is_output_ble(void)        { return s_output_ble; }
 void rrgb_ble_set_usb_orange(bool on)    { s_usb_orange = on; }
+#endif
 void rrgb_ble_set_fn(bool held)        { s_fn = held; }
 void rrgb_ble_set_passkey_guide(bool on) { s_guide = on; }
 
@@ -311,6 +336,7 @@ static struct rrgb timed_colour(uint8_t s, uint32_t tick) {
 		bool on = (uint32_t)dt % (RRGB_BLE_FLASH_ON + RRGB_BLE_FLASH_OFF) < RRGB_BLE_FLASH_ON;
 		return red(on ? RRGB_BLE_BRIGHT : 0);
 	}
+#ifdef CONFIG_RAINY75_RF_24G
 	bool use_orange = (s_anim[s].kind == ANIM_USB_SWITCH) ||
 			  (s_usb_orange && !s_output_ble && s_anim[s].kind == ANIM_CONN &&
 			   s == s_active);
@@ -320,6 +346,13 @@ static struct rrgb timed_colour(uint8_t s, uint32_t tick) {
 		    : (uint8_t)(RRGB_BLE_BRIGHT *
 				(uint32_t)(solid + RRGB_BLE_CONN_FADE - dt) / RRGB_BLE_CONN_FADE);
 	return use_orange ? orange(v) : blue(v);
+#else
+	int32_t solid = s_anim[s].kind == ANIM_SELECT ? RRGB_BLE_SELECT_SOLID : RRGB_BLE_CONN_SOLID;
+	uint8_t v = dt < solid ? RRGB_BLE_BRIGHT
+		    : (uint8_t)(RRGB_BLE_BRIGHT *
+				(uint32_t)(solid + RRGB_BLE_CONN_FADE - dt) / RRGB_BLE_CONN_FADE);
+	return blue(v);
+#endif
 }
 
 /* Active slot not connected: blink (EMPTY, pairing, or the slot verifying a
@@ -338,9 +371,11 @@ static struct rrgb steady_colour(uint8_t s, uint32_t tick) {
 static struct rrgb overview_colour(uint8_t s) {
 	switch (s_state[s]) {
 	case RRGB_BLE_CONNECTED:
+#ifdef CONFIG_RAINY75_RF_24G
 		if (s_usb_orange && !s_output_ble && s == s_active) {
 			return orange(RRGB_BLE_BRIGHT);
 		}
+#endif
 		return blue(s == s_active ? RRGB_BLE_BRIGHT : RRGB_BLE_BG);
 	case RRGB_BLE_PAIRED:    return blue(RRGB_BLE_VDIM);
 	default:                 return white(RRGB_BLE_VDIM);
