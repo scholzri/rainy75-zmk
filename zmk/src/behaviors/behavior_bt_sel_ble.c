@@ -26,10 +26,38 @@ LOG_MODULE_REGISTER(behavior_bt_sel_ble, CONFIG_ZMK_LOG_LEVEL);
 
 static const struct behavior_parameter_value_metadata profile_values[] = {
     {
-        .display_name = "Profile",
-        .type = BEHAVIOR_PARAMETER_VALUE_TYPE_RANGE,
-        .range = {.min = 0, .max = ZMK_BLE_PROFILE_COUNT - 1},
+        .display_name = "Profile 1",
+        .type = BEHAVIOR_PARAMETER_VALUE_TYPE_VALUE,
+        .value = 0,
     },
+#if ZMK_BLE_PROFILE_COUNT > 1
+    {
+        .display_name = "Profile 2",
+        .type = BEHAVIOR_PARAMETER_VALUE_TYPE_VALUE,
+        .value = 1,
+    },
+#endif
+#if ZMK_BLE_PROFILE_COUNT > 2
+    {
+        .display_name = "Profile 3",
+        .type = BEHAVIOR_PARAMETER_VALUE_TYPE_VALUE,
+        .value = 2,
+    },
+#endif
+#if ZMK_BLE_PROFILE_COUNT > 3
+    {
+        .display_name = "Profile 4",
+        .type = BEHAVIOR_PARAMETER_VALUE_TYPE_VALUE,
+        .value = 3,
+    },
+#endif
+#if ZMK_BLE_PROFILE_COUNT > 4
+    {
+        .display_name = "Profile 5",
+        .type = BEHAVIOR_PARAMETER_VALUE_TYPE_VALUE,
+        .value = 4,
+    },
+#endif
 };
 
 static const struct behavior_parameter_metadata_set profile_set = {

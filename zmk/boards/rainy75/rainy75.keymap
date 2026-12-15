@@ -35,6 +35,7 @@
 		compatible = "zmk,keymap";
 
 		default_layer {
+			display-name = "Base";
 			/* ISO DE 75% — Layer 0
 			 * ,------+----+----+----+----+----+----+----+----+----+----+----+----+----+----.
 			 * | ESC  | F1 | F2 | F3 | F4 | F5 | F6 | F7 | F8 | F9 |F10 |F11 |F12 |DEL |HOME|
@@ -63,6 +64,7 @@
 		};
 
 		fn_layer {
+			display-name = "Fn";
 			/* Fn Layer — Layer 1
 			 * Fn+F1/F2/F3 = BT profile 1/2/3, also switches the output from USB to BLE
 			 * Fn+F4 = Output toggle (USB/BLE)
@@ -82,6 +84,15 @@
 				&trans &trans &trans &trans &trans &trans &rgb RGB_BAT &trans &trans &trans &trans &trans        &trans &rgb RGB_BRI
 				&trans &trans &trans                                          &trans &trans &trans &trans        &rgb RGB_SPD &rgb RGB_BRD &rgb RGB_SPI
 			>;
+		};
+
+		/* Two reserved extra layers for ZMK Studio (4 layers total, matching stock) */
+		extra1 {
+			status = "reserved";
+		};
+
+		extra2 {
+			status = "reserved";
 		};
 	};
 };
