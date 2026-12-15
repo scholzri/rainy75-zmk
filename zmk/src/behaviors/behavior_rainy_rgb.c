@@ -16,12 +16,12 @@ LOG_MODULE_REGISTER(behavior_rainy_rgb, CONFIG_LOG_DEFAULT_LEVEL);
 
 static const struct behavior_parameter_value_metadata rgb_values[] = {
     {
-        .display_name = "Toggle",
+        .display_name = "RGB Toggle",
         .type = BEHAVIOR_PARAMETER_VALUE_TYPE_VALUE,
         .value = RGB_TOG,
     },
     {
-        .display_name = "Next Effect",
+        .display_name = "RGB Next Effect",
         .type = BEHAVIOR_PARAMETER_VALUE_TYPE_VALUE,
         .value = RGB_EFF,
     },
