@@ -14,3 +14,8 @@ echo "== test_overlay (ANSI) =="
 $CC -std=c11 -Wall -Wextra -O1 -DCONFIG_RAINY_RGB_ANSI_LEDMAP -o "${TMPDIR:-/tmp}/test_overlay_ansi" \
     test_overlay.c $SRCS -lm
 "${TMPDIR:-/tmp}/test_overlay_ansi"
+# Womier SK75 ISO-DE LED map: 82 LEDs (keeps <>, omits pos 77 right of Space)
+echo "== test_overlay (SK75 ISO) =="
+$CC -std=c11 -Wall -Wextra -O1 -DCONFIG_RAINY_RGB_SK75_ISO_LEDMAP -o "${TMPDIR:-/tmp}/test_overlay_sk75_iso" \
+    test_overlay.c $SRCS -lm
+"${TMPDIR:-/tmp}/test_overlay_sk75_iso"

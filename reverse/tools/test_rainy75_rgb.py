@@ -53,5 +53,23 @@ class IoregPorts(unittest.TestCase):
                               ("/dev/cu.usbmodem01234567893", 3)])
 
 
+class Sk75Layout(unittest.TestCase):
+    def test_key_positions_and_group_filtering(self):
+        self.assertEqual(len(r.KEY_TO_POS_SK75), 82)
+        self.assertEqual(r.key_to_position("RALT", layout="sk75"), 77)
+        self.assertEqual(r.key_to_position("FN", layout="sk75"), 78)
+        self.assertEqual(r.key_to_position("RIGHT", layout="sk75"), 81)
+        with self.assertRaises(KeyError):
+            r.key_to_position("RCTRL", layout="sk75")
+
+        kb = r.Rainy75.__new__(r.Rainy75)
+        kb.layout = "sk75"
+        captured = {}
+        kb.set_positions = lambda mapping: captured.update(mapping)
+        kb.set_keys(["ALL"], (10, 20, 30))
+        self.assertIn(r.key_to_position("FN", layout="sk75"), captured)
+        self.assertEqual(len(captured), 82)
+
+
 if __name__ == "__main__":
     unittest.main()

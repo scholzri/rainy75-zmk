@@ -179,6 +179,21 @@ ANSI hardware** by [@jaxx2104](https://github.com/jaxx2104) (issue #1), and the 
 LEDs, so `--ansi` also selects an ANSI-calibrated LED map
 ([CONTRIBUTING.md](CONTRIBUTING.md#layout-variants-iso--ansi)).
 
+### Womier SK75 ISO-DE (sibling board)
+
+The Womier SK75 ISO-DE shares the Telink TLSR9511 (B91) platform, matrix wiring, and RGB
+strip with the Rainy 75 Pro, with 82 physical keys/LEDs (two modifiers right of Space:
+`AltGr` @ `RC(5,10)` and `Fn` @ `RC(5,11)`; `RC(5,9)` omitted) and a `4070 / 3020 mV`
+battery voltage curve:
+
+```bash
+./build.sh -a --sk75-iso
+./install_zmk.sh
+```
+
+To restore stock firmware on an SK75, pass your extracted SK75 stock image explicitly:
+`./restore_stock.sh path/to/SK75_V0104_ORIGINAL.bin`.
+
 ---
 
 ## 5. Customizing

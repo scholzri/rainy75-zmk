@@ -402,6 +402,7 @@
 
   test("ble: names and UUIDs of the SMP service", (C) => {
     t.eq(C.BLE.NAME, "Rainy 75 Pro");
+    t.eq(C.BLE.NAMES, ["Rainy 75 Pro", "Womier SK75"]);
     t.eq(C.BLE.SERVICE, "8d53dc1d-1db7-4cd3-868b-8a527460aa84");
     t.eq(C.BLE.CHAR, "da2e7828-fbce-4e01-ae9e-261174997c48");
   });
@@ -1546,13 +1547,18 @@
       },
     };
     t.eq(await C.pickDevice(bt), "dev");
-    t.eq(asked, { filters: [{ name: "Rainy 75 Pro" }], optionalServices: ["8d53dc1d-1db7-4cd3-868b-8a527460aa84"] });
+    t.eq(asked, {
+      filters: [{ name: "Rainy 75 Pro" }, { name: "Womier SK75" }],
+      optionalServices: ["8d53dc1d-1db7-4cd3-868b-8a527460aa84"],
+    });
   });
 
   test("ble: a remembered keyboard without the picker", async (C) => {
     const kb = new FakeDevice(C, null);
+    const sk75 = new FakeDevice(C, null, { name: "Womier SK75" });
     const other = new FakeDevice(C, null, { name: "Mouse" });
     t.eq(await C.rememberedDevice({ getDevices: async () => [other, kb] }), kb);
+    t.eq(await C.rememberedDevice({ getDevices: async () => [other, sk75] }), sk75);
     t.eq(await C.rememberedDevice({ getDevices: async () => [other] }), null);
     t.eq(await C.rememberedDevice({}), null, "no getDevices in this browser");
   });

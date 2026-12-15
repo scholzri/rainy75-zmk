@@ -139,7 +139,7 @@ button.mv { padding: .1rem .5rem; }
     twice (two serial ports, on Linux with the udev rules "Rainy 75 Pro Console" and "Rainy 75 Pro
     Studio"): choose the console port, or either, the page finds the right one.</p>
     <p><strong>Bluetooth:</strong> the keyboard must be paired with this computer. Click Connect
-    Bluetooth and choose "Rainy 75 Pro".</p>
+    Bluetooth and choose "Rainy 75 Pro" or "Womier SK75".</p>
     <p id="note-ble" class="warn" hidden>Bluetooth is not available in this browser. In Chrome on
     Linux, turn on chrome://flags/#enable-web-bluetooth and restart Chrome.</p>
     <p id="note-usb" class="warn" hidden>USB needs Chrome or Edge on a desktop computer.</p>
@@ -812,6 +812,7 @@ button.mv { padding: .1rem .5rem; }
    * notifications; it is cut by the payload length in its SMP header. */
   const BLE = {
     NAME: "Rainy 75 Pro",
+    NAMES: ["Rainy 75 Pro", "Womier SK75"],
     SERVICE: "8d53dc1d-1db7-4cd3-868b-8a527460aa84",
     CHAR: "da2e7828-fbce-4e01-ae9e-261174997c48",
     CHUNK: 20,
@@ -864,7 +865,7 @@ button.mv { padding: .1rem .5rem; }
    * authenticated bond (CONFIG_MCUMGR_TRANSPORT_BT_PERM_RW_AUTHEN), so a
    * keyboard not paired with this computer fails at startNotifications(). */
   const NOT_BONDED = "The keyboard is not paired with this computer. Select a free profile (Fn+F1, F2 or F3), " +
-    'pair "Rainy 75 Pro" in the system Bluetooth settings, type the code the computer shows on the keyboard, ' +
+    'pair "Rainy 75 Pro" (or "Womier SK75") in the system Bluetooth settings, type the code the computer shows on the keyboard, ' +
     "then press Enter, and connect again. If the computer lists it as paired already, remove that pairing " +
     "on both sides first.";
 
@@ -1024,7 +1025,7 @@ button.mv { padding: .1rem .5rem; }
   async function rememberedDevice(bluetooth) {
     if (!bluetooth.getDevices) return null;
     const devices = await bluetooth.getDevices();
-    return devices.find((d) => d.name === BLE.NAME) || null;
+    return devices.find((d) => BLE.NAMES.includes(d.name)) || null;
   }
 
   /* The picker lists the keyboard by name. The SMP service goes into
@@ -1032,7 +1033,10 @@ button.mv { padding: .1rem .5rem; }
    * a filter on it would hide the keyboard where the picker sees only
    * advertisements. */
   function pickDevice(bluetooth) {
-    return bluetooth.requestDevice({ filters: [{ name: BLE.NAME }], optionalServices: [BLE.SERVICE] });
+    return bluetooth.requestDevice({
+      filters: BLE.NAMES.map((name) => ({ name })),
+      optionalServices: [BLE.SERVICE],
+    });
   }
 
   Object.assign(C, { BLE_REQUEST_MS, BLE_WRITE_MS, BLE_STOP_MS, BLE_SMP_MAX, NOT_BONDED, NotBondedError, BleTransport,
