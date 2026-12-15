@@ -28,10 +28,19 @@ struct slot {
 };
 
 static struct slot slots[SLOT_N];
+#ifdef CONFIG_RAINY75_RF_24G
+static bool sched_paused;
+#endif
 
 /* irq locked. Program the compare for the earliest pending slot. */
 static void program(void)
 {
+#ifdef CONFIG_RAINY75_RF_24G
+	if (sched_paused) {
+		stimer_clr_irq_mask(FLD_SYSTEM_IRQ);
+		return;
+	}
+#endif
 	uint32_t now = stimer_get_tick();
 	bool any = false;
 	uint32_t best = 0;
@@ -115,6 +124,33 @@ void ll_sched_quiesce(void)
 	irq_disable(STIMER_IRQ);
 	irq_unlock(key);
 }
+
+#ifdef CONFIG_RAINY75_RF_24G
+void ll_sched_pause(void)
+{
+	unsigned int key = irq_lock();
+
+	sched_paused = true;
+	for (int i = 0; i < SLOT_N; i++) {
+		slots[i].cb = NULL;
+	}
+	stimer_clr_irq_mask(FLD_SYSTEM_IRQ);
+	stimer_clr_irq_status(FLD_SYSTEM_IRQ);
+	irq_disable(STIMER_IRQ);
+	irq_unlock(key);
+}
+
+void ll_sched_resume(void)
+{
+	unsigned int key = irq_lock();
+
+	sched_paused = false;
+	stimer_clr_irq_status(FLD_SYSTEM_IRQ);
+	irq_enable(STIMER_IRQ);
+	program();
+	irq_unlock(key);
+}
+#endif
 
 void ll_sched_at(uint32_t tick, ll_sched_cb_t cb)
 {

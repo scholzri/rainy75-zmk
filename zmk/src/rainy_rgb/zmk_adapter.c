@@ -22,6 +22,9 @@
 #include "engine.h"
 #include "lighting.h"
 #include "overlay.h"
+#if IS_ENABLED(CONFIG_RAINY75_RF_24G)
+#include "../rf_24g/zmk_24g.h"
+#endif
 
 #if IS_ENABLED(CONFIG_ZMK_BLE)
 #include <zephyr/bluetooth/conn.h>
@@ -169,6 +172,11 @@ static void rrgb_ble_refresh(struct k_work *work) {
         last_active = active;
         last_out = out_ble;
     }
+#if IS_ENABLED(CONFIG_RAINY75_RF_24G)
+    if (out_ble) {
+        rrgb_overlay_clear_rf24g_usb();
+    }
+#endif
     rrgb_ble_set_output_ble(out_ble);
     rrgb_ble_set_slots(st, active, tick);
 }
@@ -281,7 +289,13 @@ static int rrgb_event_listener(const zmk_event_t *eh) {
     }
 
     const struct zmk_hid_indicators_changed *iev = as_zmk_hid_indicators_changed(eh);
-    if (iev) { rrgb_overlay_set_caps((iev->indicators & BIT(1)) != 0); }
+    if (iev
+#if IS_ENABLED(CONFIG_RAINY75_RF_24G)
+        && !rf24g_is_enabled()
+#endif
+    ) {
+        rrgb_overlay_set_caps((iev->indicators & BIT(1)) != 0);
+    }
 
     const struct zmk_battery_state_changed *bev = as_zmk_battery_state_changed(eh);
     if (bev) { rrgb_overlay_set_battery(bev->state_of_charge); }

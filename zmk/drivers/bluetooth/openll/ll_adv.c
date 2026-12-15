@@ -138,6 +138,10 @@ static struct {
 	volatile bool enabled;
 	volatile bool in_event; /* true from the first channel's start until the event ends */
 	volatile bool on_air;   /* a channel's TX / RX (or SCAN_RSP) is running */
+#ifdef CONFIG_RAINY75_RF_24G
+	/* Advertising was enabled before or during 2.4 GHz pause; resume on exit */
+	bool paused_pending;
+#endif
 	/* a connection used the radio since the last baseband restore: every
 	 * channel start after a gap enters adv mode (ll_radio_adv_enter) */
 	volatile bool radio_dirty;
@@ -409,6 +413,15 @@ static void next_channel(void)
 void ll_adv_arb_start(uint32_t cap_us)
 {
 	(void)cap_us;   /* fixed length, the span already covers it */
+#ifdef CONFIG_RAINY75_RF_24G
+	if (ll_radio_is_paused()) {
+		unsigned int key = ll_plat_lock();
+
+		ll_arb_cancel(LL_ARB_ADV);
+		ll_plat_unlock(key);
+		return;
+	}
+#endif
 	if (!adv.enabled) {
 		unsigned int key = ll_plat_lock();
 
@@ -485,6 +498,32 @@ uint8_t ll_adv_enable(bool enable)
 	unsigned int key = ll_plat_lock();
 	uint8_t st = LL_ST_SUCCESS;
 
+#ifdef CONFIG_RAINY75_RF_24G
+	if (ll_radio_is_paused()) {
+		if (enable) {
+			if (adv.prm.own_addr_type == LL_OWN_ADDR_RANDOM && !adv.rnd_set) {
+				st = LL_ST_INVALID_PARAM;
+			} else {
+				/* Defer until ll_radio_resume() restores BLE radio: prevents
+				 * async BLE disconnect callbacks from wiping active 2.4 GHz
+				 * registers via ll_radio_adv_restore() / ll_arb. */
+				adv.paused_pending = true;
+				adv.enabled = true;
+				adv.in_event = false;
+				adv.on_air = false;
+			}
+		} else {
+			adv.paused_pending = false;
+			adv.enabled = false;
+			adv.in_event = false;
+			adv.on_air = false;
+			ll_arb_cancel(LL_ARB_ADV);
+		}
+		ll_plat_unlock(key);
+		return st;
+	}
+#endif
+
 	if (enable && !adv.enabled) {
 		uint8_t taken = ll_conn_count();
 
@@ -526,6 +565,42 @@ bool ll_adv_is_enabled(void)
 {
 	return adv.enabled;
 }
+
+#ifdef CONFIG_RAINY75_RF_24G
+void ll_adv_on_radio_pause(void)
+{
+	unsigned int key = ll_plat_lock();
+
+	if (adv.enabled) {
+		adv.paused_pending = true;
+	}
+	adv.in_event = false;
+	adv.on_air = false;
+	ll_arb_cancel(LL_ARB_ADV);
+	ll_plat_unlock(key);
+}
+
+void ll_adv_on_radio_resume(void)
+{
+	unsigned int key = ll_plat_lock();
+
+	/* ll_radio_restore_after_24g() already ran baseband_restore(false) */
+	adv.radio_dirty = false;
+	if (adv.paused_pending) {
+		adv.paused_pending = false;
+		if (adv.enabled) {
+			build_pdus();
+			adv.in_event = false;
+			adv.on_air = false;
+			adv.last_full = ll_radio_now();
+			adv.drops_in_row = 0;
+			adv.event_tick = ll_radio_now() + ADV_START_LEAD_TICKS;
+			plan_event(true);
+		}
+	}
+	ll_plat_unlock(key);
+}
+#endif
 
 void ll_adv_reset(void)
 {

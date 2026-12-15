@@ -1,0 +1,19 @@
+/ {
+    behaviors {
+        /* &rf_24g: short press toggles 2.4 GHz dongle mode, hold >= 2 s starts pairing
+         * (src/behaviors/behavior_rf_24g.c, built with CONFIG_RAINY75_RF_24G) */
+        /omit-if-no-ref/ rf_24g: rf_24g {
+            compatible = "rainy,behavior-rf-24g";
+            #binding-cells = <0>;
+            display-name = "2.4 GHz Dongle / Pair";
+        };
+    };
+};
+
+/* Extend ZMK's &out ("Output Selection") in --rf24g builds without patching zmk-src:
+ * adds "2.4GHz Output" in ZMK Studio and 3-way USB -> 2.4 GHz -> BLE rotation on OUT_TOG. */
+#ifdef RAINY75_RF24G
+&out {
+    compatible = "rainy,behavior-outputs-24g";
+};
+#endif

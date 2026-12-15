@@ -62,7 +62,11 @@ static void test_ble(void) {
     for (int i = 0; i < 83; i++) { px[i] = (struct rrgb){50, 50, 50}; }
     rrgb_overlay_render(px, 83, t, 255);
     for (int s = 0; s < 3; s++) { CHECK(eq(at(px, POS_F(s)), white(RRGB_BLE_VDIM))); }
+#ifdef CONFIG_RAINY75_RF_24G
+    CHECK(eq(at(px, POS_F4), white(255)));       /* F4 belongs to 2.4 GHz, stays Fn white */
+#else
     CHECK(eq(at(px, POS_F4), white(RRGB_BLE_OUT)));
+#endif
     CHECK(eq(at(px, 0), white(255)));            /* ESC: Fn white */
     CHECK(eq(at(px, POS_F5), white(255)));       /* F5: Fn white */
     CHECK(eq(at(px, 13), white(255)));           /* BT_CLR key: Fn white */
@@ -77,8 +81,12 @@ static void test_ble(void) {
     CHECK(eq(at(px, POS_F(0)), blue(RRGB_BLE_BRIGHT)));
     CHECK(eq(at(px, POS_F(1)), blue(RRGB_BLE_VDIM)));
     CHECK(eq(at(px, POS_F(2)), white(RRGB_BLE_VDIM)));
+#ifdef CONFIG_RAINY75_RF_24G
+    CHECK(eq(at(px, POS_F4), white(255)));       /* F4 belongs to 2.4 GHz, not BLE cyan */
+#else
     CHECK(!eq(at(px, POS_F4), at(px, POS_F(0))));              /* F4 distinct from the slot */
     CHECK(eq(at(px, POS_F4), (struct rrgb){0, RRGB_BLE_OUT, RRGB_BLE_OUT}));   /* cyan */
+#endif
     CHECK(eq(at(px, POS_F5), white(255)));
 
     /* Fn released, everything connected and settled: nothing to draw */
@@ -370,7 +378,11 @@ static void test_fn_highlight_off_ble(void) {
     fill(px, 50);
     rrgb_overlay_render(px, 83, 1000, 255);
     for (int s = 0; s < 3; s++) { CHECK(eq(at(px, POS_F(s)), white(RRGB_BLE_VDIM))); }
+#ifdef CONFIG_RAINY75_RF_24G
+    CHECK(eq(at(px, POS_F4), white(50)));        /* F4 belongs to 2.4 GHz, effect untouched */
+#else
     CHECK(eq(at(px, POS_F4), white(RRGB_BLE_OUT)));
+#endif
     CHECK(eq(at(px, 0), white(50)));             /* Esc: the effect, no Fn white */
     CHECK(eq(at(px, 31), white(50)));            /* Q: the effect, not dark */
     rrgb_overlay_set_fn(false);
@@ -418,6 +430,156 @@ static void test_bat_low_render(void) {
     CHECK(eq(at(px, 0), (struct rrgb){100, 100, 100}));  /* off */
     rrgb_overlay_set_battery(0);
 }
+
+#ifdef CONFIG_RAINY75_RF_24G
+/* 2.4 GHz dongle status on F4: solid green during 1.5 s confirmation flash and
+ * while Fn is held; fast-blinking green while pairing (even when RGB is off). */
+static void test_rf24g_indicator(void) {
+    struct rrgb px[83];
+
+    rrgb_overlay_init(true);
+    rrgb_overlay_set_caps(false);
+    rrgb_overlay_set_fn(false);
+
+    /* Active: confirmation flash for 75 frames (1.5 s at 50 FPS) */
+    rrgb_overlay_set_rf24g(RRGB_RF24G_ACTIVE, 100);
+    CHECK(rrgb_overlay_active(120));
+    fill(px, 20);
+    rrgb_overlay_render(px, 83, 120, 255);
+    CHECK(eq(at(px, POS_F4), (struct rrgb){0, 255, 0}));
+
+    /* After flash window expires: inactive unless Fn is held */
+    CHECK(!rrgb_overlay_active(200));
+    rrgb_overlay_set_fn(true);
+    CHECK(rrgb_overlay_active(200));
+    fill(px, 20);
+    rrgb_overlay_render(px, 83, 200, 255);
+    CHECK(eq(at(px, POS_F4), (struct rrgb){0, 255, 0}));
+    rrgb_overlay_set_fn(false);
+
+    /* Pairing: active even without Fn, blinks green on/off every 6 frames */
+    rrgb_overlay_set_rf24g(RRGB_RF24G_PAIRING, 300);
+    CHECK(rrgb_overlay_active(300));
+    fill(px, 20);
+    rrgb_overlay_render(px, 83, 306, 0);   /* (306/6)&1 == 1 -> green */
+    CHECK(eq(at(px, POS_F4), (struct rrgb){0, 255, 0}));
+    fill(px, 20);
+    rrgb_overlay_render(px, 83, 300, 0);   /* (300/6)&1 == 0 -> dark */
+    CHECK(eq(at(px, POS_F4), (struct rrgb){0, 0, 0}));
+
+    /* Active BLE slot blink/breathe on F1..F3 must be suppressed while 2.4 GHz
+     * is active or pairing so only F4 (green) indicates the active transport. */
+    {
+        static const uint8_t ble_open[3] = {RRGB_BLE_EMPTY, RRGB_BLE_PAIRED, RRGB_BLE_EMPTY};
+        rrgb_overlay_set_rf24g(RRGB_RF24G_OFF, 100);
+        rrgb_ble_set_output_ble(true);
+        rrgb_ble_set_slots(ble_open, 0, 100);
+        CHECK(rrgb_overlay_active(105));
+        CHECK(rrgb_overlay_suppress_effect(105));
+
+        rrgb_overlay_set_rf24g(RRGB_RF24G_ACTIVE, 100);
+        CHECK(!rrgb_overlay_suppress_effect(105));
+        fill(px, 20);
+        rrgb_overlay_render(px, 83, 105, 255);
+        CHECK(eq(at(px, POS_F4), (struct rrgb){0, 255, 0}));
+        CHECK(eq(at(px, 1), (struct rrgb){20, 20, 20}));  /* F1 untouched by BLE blink */
+
+        /* After F4 confirmation flash expires: overlay inactive (F1 still silent) */
+        CHECK(!rrgb_overlay_active(200));
+        fill(px, 20);
+        rrgb_overlay_render(px, 83, 200, 255);
+        CHECK(eq(at(px, 1), (struct rrgb){20, 20, 20}));
+
+        /* Leaving 2.4 GHz -> BLE immediately restores BLE slot indicator and clears F4 */
+        rrgb_overlay_set_rf24g(RRGB_RF24G_OFF, 205);
+        rrgb_overlay_clear_rf24g_usb();
+        CHECK(rrgb_overlay_active(205));
+        CHECK(rrgb_overlay_suppress_effect(205));
+        fill(px, 20);
+        rrgb_overlay_render(px, 83, 205, 255);
+        CHECK(eq(at(px, POS_F4), (struct rrgb){20, 20, 20})); /* F4 not orange on BLE */
+        rrgb_ble_set_output_ble(false);
+    }
+
+    /* Leaving 2.4 GHz -> USB shows warm orange ONLY on F4 (even if BLE reconnects in bg) */
+    {
+        static const uint8_t ble_bg[3] = {
+            RRGB_BLE_CONNECTED, RRGB_BLE_EMPTY, RRGB_BLE_EMPTY
+        };
+        rrgb_overlay_init(true);
+        rrgb_ble_set_usb_orange(true);
+        rrgb_ble_set_output_ble(false);
+        rrgb_ble_set_slots(ble_bg, 0, 50);
+        rrgb_overlay_set_rf24g(RRGB_RF24G_ACTIVE, 100);
+        rrgb_overlay_set_rf24g(RRGB_RF24G_OFF, 110);
+        CHECK(rrgb_overlay_active(110));
+        fill(px, 20);
+        rrgb_overlay_render(px, 83, 110, 255);
+        CHECK(eq(at(px, POS_F4), (struct rrgb){255, 110, 0})); /* 1.5 s orange confirm */
+        CHECK(eq(at(px, 1), (struct rrgb){20, 20, 20}));       /* F1 NOT orange too! */
+        CHECK(!rrgb_overlay_active(200));                      /* flash expired */
+
+        rrgb_overlay_set_fn(true);
+        fill(px, 20);
+        rrgb_overlay_render(px, 83, 200, 255);
+        CHECK(eq(at(px, POS_F4), (struct rrgb){255, 110, 0})); /* Fn hold: F4 orange */
+        CHECK(!eq(at(px, 1), (struct rrgb){255, 110, 0}));     /* F1 NOT orange! */
+
+        /* Switching to BLE clears the stale 2.4G-USB orange state */
+        rrgb_overlay_clear_rf24g_usb();
+        rrgb_ble_set_output_ble(true);
+        rrgb_overlay_set_fn(false);
+        CHECK(!rrgb_overlay_active(210));
+        /* Returning to USB after BLE must NOT revive F4 orange */
+        rrgb_ble_set_output_ble(false);
+        rrgb_overlay_set_fn(true);
+        fill(px, 20);
+        rrgb_overlay_render(px, 83, 220, 255);
+        CHECK(!eq(at(px, POS_F4), (struct rrgb){255, 110, 0}));
+        rrgb_overlay_set_fn(false);
+    }
+
+    /* USB-orange mode on BLE slots (F1..F3): blue on BLE, orange on USB + 1.5 s confirm */
+    {
+        static const uint8_t ble_conn[3] = {
+            RRGB_BLE_CONNECTED, RRGB_BLE_CONNECTED, RRGB_BLE_EMPTY
+        };
+        rrgb_overlay_init(true);
+        rrgb_ble_set_usb_orange(true);
+        rrgb_ble_set_output_ble(true);
+        rrgb_ble_set_slots(ble_conn, 0, 10);
+
+        /* Wait past initial connected solid+fade (125 frames) */
+        rrgb_overlay_set_fn(true);
+        fill(px, 0);
+        rrgb_overlay_render(px, 83, 200, 255);
+        CHECK(eq(at(px, 1), (struct rrgb){0, 0, 255}));        /* F1 active BLE: bright blue */
+        CHECK(eq(at(px, 2), (struct rrgb){0, 0, RRGB_BLE_BG}));/* F2 bg BLE: dim blue */
+
+        /* Switch BLE -> USB: 1.5 s orange confirm on F1 (even without Fn) */
+        rrgb_overlay_set_fn(false);
+        rrgb_ble_set_output_ble(false);
+        rrgb_ble_set_slots(ble_conn, 0, 210);
+        CHECK(rrgb_overlay_active(220));
+        fill(px, 0);
+        rrgb_overlay_render(px, 83, 220, 255);
+        CHECK(eq(at(px, 1), (struct rrgb){255, 110, 0}));      /* F1 orange confirm */
+
+        /* After confirm expires, Fn hold shows ONLY active F1 bright orange; bg F2 stays dim blue */
+        rrgb_overlay_set_fn(true);
+        fill(px, 0);
+        rrgb_overlay_render(px, 83, 350, 255);
+        CHECK(eq(at(px, 1), (struct rrgb){255, 110, 0}));
+        CHECK(eq(at(px, 2), (struct rrgb){0, 0, RRGB_BLE_BG}));
+        rrgb_overlay_set_fn(false);
+    }
+
+    /* Off: returns control to BLE/USB */
+    rrgb_overlay_init(true);
+    rrgb_overlay_set_rf24g(RRGB_RF24G_OFF, 400);
+    CHECK(!rrgb_overlay_active(400));
+}
+#endif
 
 int main(void) {
     struct rrgb px[83];
@@ -498,5 +660,8 @@ int main(void) {
     test_fn_highlight_off_ble();
     test_bat_low_alpha();
     test_bat_low_render();
+#ifdef CONFIG_RAINY75_RF_24G
+    test_rf24g_indicator();
+#endif
     DONE();
 }

@@ -11,6 +11,10 @@
 #define BAT_SHOW_FRAMES 150   /* 3 s at 50 FPS */
 #define BAT_SEG_FIRST    16   /* number row keys 1..0 = positions 16..25 */
 #define BAT_SEG_COUNT    10
+#ifdef CONFIG_RAINY75_RF_24G
+#define RF24G_POS         4   /* F4: 2.4 GHz dongle status (green / blinking green) */
+#define RF24G_SHOW_FRAMES 75  /* 1.5 s confirmation flash at 50 FPS */
+#endif
 
 /* BLE status keys (ble_status.h), keymap positions. KEYMAP-COUPLED:
  * F1..F3 = &bt_sel_ble 0..2, F4 = &out OUT_TOG on the Fn layer; the number
@@ -29,6 +33,12 @@ static volatile bool     s_fn;
 static volatile uint8_t  s_battery;
 static volatile uint32_t s_bat_until;
 static bool              s_ble;   /* ble_status owns its keys (BLE build) */
+#ifdef CONFIG_RAINY75_RF_24G
+static volatile uint8_t  s_rf24g; /* enum rrgb_rf24g_state */
+static volatile uint32_t s_rf24g_until;
+static volatile bool     s_rf24g_was_active; /* F4 shows USB-orange after leaving 2.4 GHz -> USB */
+static volatile uint32_t s_rf24g_usb_until;
+#endif
 
 /* Indicator settings (rrgb_overlay_set_*): written by the settings path
  * (mcumgr work queue, ZMK main thread at boot), read by the render thread;
@@ -54,14 +64,28 @@ void rrgb_overlay_init(bool ble) {
     for (uint8_t s = 0; s < RRGB_BLE_SLOTS; s++) {
         k.slot[s] = ble ? ble_led((uint8_t)(BLE_POS_SLOT0 + s)) : RRGB_BLE_NONE;
     }
+#ifdef CONFIG_RAINY75_RF_24G
+    /* F4 belongs to 2.4 GHz; USB output is shown in orange on F1..F4 instead of F4 cyan/white. */
+    k.output = RRGB_BLE_NONE;
+#else
     k.output = ble ? ble_led(BLE_POS_OUTPUT) : RRGB_BLE_NONE;
+#endif
     for (uint8_t d = 0; d < 10; d++) {
         k.numrow[d] = ble ? ble_led((uint8_t)(BLE_POS_NUMROW + d)) : RRGB_BLE_NONE;
     }
     k.enter = ble ? ble_led(BLE_POS_ENTER) : RRGB_BLE_NONE;
     rrgb_ble_init(&k);
+#ifdef CONFIG_RAINY75_RF_24G
+    rrgb_ble_set_usb_orange(true);
+#endif
     rrgb_ble_set_fn(s_fn);
     s_ble = ble;
+#ifdef CONFIG_RAINY75_RF_24G
+    s_rf24g = RRGB_RF24G_OFF;
+    s_rf24g_until = 0;
+    s_rf24g_was_active = false;
+    s_rf24g_usb_until = 0;
+#endif
 }
 
 void rrgb_overlay_set_caps(bool on)        { s_caps = on; }
@@ -139,8 +163,20 @@ void rrgb_overlay_bat_low_render(struct rrgb *px, uint16_t n, uint32_t tick, boo
                             lerp8(px[led].b, 0, a)};
 }
 
+#ifdef CONFIG_RAINY75_RF_24G
+static bool rf24g_usb_owns(void) {
+    return s_rf24g == RRGB_RF24G_OFF && s_rf24g_was_active &&
+           !(s_ble && rrgb_ble_is_output_ble());
+}
+#endif
+
 bool rrgb_overlay_suppress_effect(uint32_t tick) {
+#ifdef CONFIG_RAINY75_RF_24G
+    return (s_rf24g == RRGB_RF24G_OFF) && !rf24g_usb_owns() && s_ble &&
+           rrgb_ble_suppress_effect(tick);
+#else
     return s_ble && rrgb_ble_suppress_effect(tick);
+#endif
 }
 
 #define GAIN_OUT_STEP ((255 + RRGB_EFFECT_FADE_OUT_FRAMES - 1) / RRGB_EFFECT_FADE_OUT_FRAMES)
@@ -168,9 +204,56 @@ bool rrgb_overlay_key_reactive(uint32_t position, uint32_t tick) {
     return !s_fn && !rrgb_overlay_suppress_effect(tick);
 }
 
+#ifdef CONFIG_RAINY75_RF_24G
+void rrgb_overlay_set_rf24g(uint8_t state, uint32_t tick) {
+    uint8_t prev = s_rf24g;
+    s_rf24g = state;
+    if (state == RRGB_RF24G_ACTIVE) {
+        s_rf24g_until = tick + RF24G_SHOW_FRAMES;
+        s_rf24g_was_active = true;
+        s_rf24g_usb_until = 0;
+    } else if (state == RRGB_RF24G_PAIRING) {
+        s_rf24g_until = 0;
+        s_rf24g_was_active = true;
+        s_rf24g_usb_until = 0;
+    } else {
+        s_rf24g_until = 0;
+        if (prev != RRGB_RF24G_OFF) {
+            s_rf24g_usb_until = tick + RF24G_SHOW_FRAMES;
+        }
+    }
+}
+
+void rrgb_overlay_clear_rf24g_usb(void) {
+    s_rf24g_was_active = false;
+    s_rf24g_usb_until = 0;
+}
+
+static bool rf24g_usb_shown(uint32_t tick) {
+    if (!rf24g_usb_owns()) {
+        return false;
+    }
+    return s_fn || (tick < s_rf24g_usb_until);
+}
+
+static bool rf24g_shown(uint32_t tick) {
+    uint8_t st = s_rf24g;
+    return (st == RRGB_RF24G_PAIRING) ||
+           (st == RRGB_RF24G_ACTIVE && (s_fn || tick < s_rf24g_until)) ||
+           rf24g_usb_shown(tick);
+}
+#endif
+
 bool rrgb_overlay_active(uint32_t tick) {
+#ifdef CONFIG_RAINY75_RF_24G
+    return caps_key_shown() || fn_overview() || (tick < s_bat_until) ||
+           ((s_rf24g == RRGB_RF24G_OFF) && !rf24g_usb_owns() && s_ble &&
+            rrgb_ble_active(tick)) ||
+           rf24g_shown(tick);
+#else
     return caps_key_shown() || fn_overview() || (tick < s_bat_until) ||
            (s_ble && rrgb_ble_active(tick));
+#endif
 }
 
 static void set_pos(struct rrgb *px, uint16_t n, uint8_t pos, struct rrgb c) {
@@ -213,10 +296,31 @@ void rrgb_overlay_render(struct rrgb *px, uint16_t n, uint32_t tick, uint8_t tin
             set_pos(px, n, (uint8_t)(BAT_SEG_FIRST + s), c);
         }
     }
+#ifdef CONFIG_RAINY75_RF_24G
+    /* 4. BLE status: suppressed while 2.4 GHz owns the radio OR while F4 owns
+     *    the USB-orange indicator after leaving 2.4 GHz -> USB, so F1..F3 and F4
+     *    can never both light orange at the same time. */
+    if (s_ble && s_rf24g == RRGB_RF24G_OFF && !rf24g_usb_owns()) {
+        (void)rrgb_ble_render(px, n, tick);
+    }
+    /* 5. 2.4 GHz dongle status on F4: solid green when active (Fn held or
+     *    1.5 s confirmation flash), fast-blinking green (~4 Hz) while pairing,
+     *    or warm orange when switched from 2.4 GHz -> USB (inactive wireless). */
+    if (s_rf24g == RRGB_RF24G_PAIRING) {
+        struct rrgb c = ((tick / 6) & 1) ? (struct rrgb){0, 255, 0}
+                                         : (struct rrgb){0, 0, 0};
+        set_pos(px, n, RF24G_POS, c);
+    } else if (s_rf24g == RRGB_RF24G_ACTIVE && (s_fn || tick < s_rf24g_until)) {
+        set_pos(px, n, RF24G_POS, (struct rrgb){0, 255, 0});
+    } else if (rf24g_usb_shown(tick)) {
+        set_pos(px, n, RF24G_POS, (struct rrgb){255, 110, 0});
+    }
+#else
     /* 4. BLE status, LAST: F1..F4 replace the Fn white with the slot/output
      * colours, and the passkey guidance wins over the battery gauge on the
      * number row. It paints only the keys it owns. */
     if (s_ble) {
         (void)rrgb_ble_render(px, n, tick);
     }
+#endif
 }

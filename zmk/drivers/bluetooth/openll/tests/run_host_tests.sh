@@ -30,6 +30,7 @@ build_run_as test_scanrsp_s87 test_scanrsp -DLL_TEST_SETTLE_OVERRIDE -DLL_SCANRS
 # binaries <test>_n<N>.
 for n in 1 3 5; do
     build_run_as test_adv_n$n test_adv -DLL_MAX_CONN=$n ../ll_adv.c ../ll_pdu.c ../ll_arb.c ../ll_flash.c
+    build_run_as test_adv_rf24g_n$n test_adv -DLL_MAX_CONN=$n -DCONFIG_RAINY75_RF_24G ../ll_adv.c ../ll_pdu.c ../ll_arb.c ../ll_flash.c
     build_run_as test_hci_n$n test_hci -DLL_MAX_CONN=$n ../ll_hci.c
     build_run_as test_credit_n$n test_credit -DLL_MAX_CONN=$n ../ll_credit.c
     build_run_as test_txq_n$n test_txq -DLL_MAX_CONN=$n ../ll_txq.c

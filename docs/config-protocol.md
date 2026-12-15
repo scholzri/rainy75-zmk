@@ -129,6 +129,8 @@ read).
 | `kb.os_keys` | u, read-only | 0..83 | (counted) | not stored |
 | `kb.sleep_min` | u | 0..120 (minutes, 0 = never) | 15 | `rainy_cfg/kb.sleep_min` |
 | `kb.sleep_on_usb` | b | | off | `rainy_cfg/kb.sleep_on_usb` |
+| `rf24g.active` | b | | off | `rf24g/enabled` (only with `CONFIG_RAINY75_RF_24G`) |
+| `rf24g.paired` | b, read-only | | (live) | not stored (only with `CONFIG_RAINY75_RF_24G`) |
 
 - `rgb.boot_effect`: the effect shown after power-on; `last` keeps the effect last chosen.
   A fixed boot effect is shown without being saved, so switching back to `last` brings

@@ -188,3 +188,25 @@ config RAINY_RGB_WALKER
 	  ISO/ANSI pos_to_led map, so it works on either board and is how the
 	  ANSI map was ground-truthed. Off by default — enable only when
 	  calibrating or debugging the LED order.
+
+config RAINY75_RF_24G
+	bool "Experimental Evision 2.4 GHz USB dongle wireless transport (1000 Hz)"
+	depends on BT_HCI_B91_CTLR_OPEN && SETTINGS
+	default n
+	help
+	  Clean-room Telink Private 2M (2 Mbps GFSK) 2.4 GHz transport compatible
+	  with the stock Evision/Womier/Wobkey USB dongle (VID 320F / PID 5088).
+	  Uses 16 ISM channels (2405..2476 MHz), +4 mod 16 hopping, triple-FEC
+	  1000 Hz HID frames, CRC-16/MODBUS, and standard pairing (0x4A5B6C71:55).
+	  No proprietary blobs required. Off by default; enable with --rf24g.
+
+config RAINY75_RF_24G_DEFAULT_PAIR_ID
+	hex "Optional build-time fallback 2.4 GHz dongle pair_id (0 = unpaired)"
+	depends on RAINY75_RF_24G
+	default 0x0
+	help
+	  Optional 32-bit factory dongle pair_id used only when no pair_id has
+	  been saved in NVS ("rf24g/pair_id"). Keep at 0x0 in shared/public
+	  configs so each keyboard pairs with its own dongle; pass locally via
+	  RF24G_PAIR_ID=0x... ./build.sh ... to reuse an existing dongle pairing
+	  without committing a personal key to git.

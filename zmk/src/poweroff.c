@@ -23,6 +23,9 @@
 #ifdef CONFIG_BT_HCI_B91
 #include "b91_bt.h"
 #endif
+#if IS_ENABLED(CONFIG_RAINY75_RF_24G)
+#include "rf_24g/radio_b91.h"
+#endif
 
 LOG_MODULE_REGISTER(poweroff_b91, LOG_LEVEL_INF);
 
@@ -116,6 +119,10 @@ void z_sys_poweroff(void)
 {
 	LOG_INF("Entering deep sleep (GPIO wakeup)");
 
+#if IS_ENABLED(CONFIG_RAINY75_RF_24G)
+	/* Stop any in-flight 2.4 GHz STX2RX transaction before powering down */
+	rf24g_radio_abort_tx();
+#endif
 #ifdef CONFIG_BT_HCI_B91
 	/* Quiesce the BLE controller first: no RF/stimer IRQ during entry. */
 	b91_bt_controller_poweroff();
