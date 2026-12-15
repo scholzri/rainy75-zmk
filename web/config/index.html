@@ -151,6 +151,7 @@ button.mv { padding: .1rem .5rem; }
     <section id="sec-rgb" class="card" aria-labelledby="h-rgb"><h2 id="h-rgb">Lighting</h2><div id="rows-rgb"></div></section>
     <section id="sec-ind" class="card" aria-labelledby="h-ind"><h2 id="h-ind">Indicators</h2><div id="rows-ind"></div></section>
     <section id="sec-kb" class="card" aria-labelledby="h-kb"><h2 id="h-kb">Keyboard</h2><div id="rows-kb"></div></section>
+    <section id="sec-rf24g" class="card" aria-labelledby="h-rf24g"><h2 id="h-rf24g">2.4 GHz dongle</h2><div id="rows-rf24g"></div></section>
     <p id="hidden-note" class="help" hidden></p>
     <p class="conn"><button id="btn-reset" type="button">Reset to defaults</button></p>
   </div>
@@ -303,7 +304,7 @@ button.mv { padding: .1rem .5rem; }
   /* SMP (mcumgr) frame: an 8-byte header (op, flags, payload length, group,
    * sequence number, command; big-endian), then the CBOR payload. The version
    * bits stay 0 (SMP v1), as reverse/tools/restore_original.py sends. */
-  const SMP = { READ: 0, WRITE: 2, HDR: 8, GROUP_OS: 0, GROUP_IMG: 1, GROUP_CFG: 67 };
+  const SMP = { READ: 0, WRITE: 2, HDR: 8, GROUP_OS: 0, GROUP_IMG: 1, GROUP_OPENLL: 66, GROUP_CFG: 67 };
 
   function smpFrame(op, group, cmd, seq, payload) {
     if (payload.length > 0xffff) throw new RangeError("SMP: payload too large");
@@ -1726,6 +1727,7 @@ button.mv { padding: .1rem .5rem; }
     { id: "rgb", title: "Lighting" },
     { id: "ind", title: "Indicators" },
     { id: "kb", title: "Keyboard" },
+    { id: "rf24g", title: "2.4 GHz dongle" },
   ];
 
   const secs = (v) => (v < 60 ? v + " s" : Math.floor(v / 60) + " min" + (v % 60 ? " " + (v % 60) + " s" : ""));
@@ -1807,6 +1809,10 @@ button.mv { padding: .1rem .5rem; }
         "Bluetooth to another device and the computer has had USB asleep for about a minute: a key press " +
         "then goes to that device. If the computer put USB to sleep and the cable is then pulled, the " +
         "keyboard may stay awake until a key is pressed with the output on USB, or it is plugged in again." },
+    { key: "rf24g.active", type: "b", label: "2.4 GHz mode",
+      help: "Send keys over the 2.4 GHz USB dongle (Fn+F4). Turns off when switching to USB or Bluetooth." },
+    { key: "rf24g.paired", type: "b", label: "Dongle paired",
+      help: "Whether a 2.4 GHz dongle pairing is stored. Hold Fn+F4 for 2 s to pair a dongle." },
   ];
 
   const EFFECTS = {
@@ -1880,9 +1886,18 @@ button.mv { padding: .1rem .5rem; }
 
   const hiddenNote = (n) => (n === 1 ? "1 setting needs a newer page." : n + " settings need a newer page.");
 
+  /* Optional group 66 (openll_mgmt) summary: battery voltage and active BLE links. */
+  function formatDiag(d) {
+    if (!d || d.rc !== 0) return "";
+    const parts = [];
+    if (typeof d.mv === "number" && d.mv > 0) parts.push((d.mv / 1000).toFixed(2) + " V");
+    if (typeof d.links === "number") parts.push(d.links + (d.links === 1 ? " BLE link" : " BLE links"));
+    return parts.join(", ");
+  }
+
   Object.assign(C, {
     SECTIONS, SETTINGS, EFFECTS, OS_KEYS_WARNING, settingInfo, sectionOf, isKnown, nameLabel, nameHelp,
-    visibleNames, displayValue, hiddenNote,
+    visibleNames, displayValue, hiddenNote, formatDiag,
   });
 })();
 </script>
@@ -1977,6 +1992,11 @@ button.mv { padding: .1rem .5rem; }
     const f = document.activeElement;
     if (!f || f === document.body || f.closest("[hidden]")) $("main").focus({ preventScroll: true });
     $("fw").textContent = firmwareText(model.firmware);
+    client.request(C.SMP.READ, C.SMP.GROUP_OPENLL, 0, {}).then((d) => {
+      if (conn !== me) return;
+      const t = C.formatDiag(d);
+      if (t) $("fw").textContent = [firmwareText(model.firmware), t].filter(Boolean).join(" / ");
+    }).catch(() => {});
     pollLoop(me);
   }
 

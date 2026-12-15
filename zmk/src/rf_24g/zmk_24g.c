@@ -45,6 +45,9 @@
 #include "rainy_rgb/engine.h"
 #include "rainy_rgb/overlay.h"
 #endif
+#if IS_ENABLED(CONFIG_RAINY75_CONFIG)
+#include "config/cfg_registry.h"
+#endif
 
 LOG_MODULE_REGISTER(rf_24g, CONFIG_ZMK_LOG_LEVEL);
 
@@ -554,6 +557,9 @@ int rf24g_set_enabled(bool enable)
 
 		persist_enabled_state(false);
 	}
+#if IS_ENABLED(CONFIG_RAINY75_CONFIG)
+	cfg_note_change();
+#endif
 	return 0;
 }
 

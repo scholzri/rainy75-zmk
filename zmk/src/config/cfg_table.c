@@ -36,6 +36,9 @@
 #include "rainy_rgb/lighting.h"
 #include "rainy_rgb/overlay.h"
 #include "sleep/sleep_policy.h"
+#ifdef CONFIG_RAINY75_RF_24G
+#include "rf_24g/zmk_24g.h"
+#endif
 
 LOG_MODULE_REGISTER(cfg_table, CONFIG_LOG_DEFAULT_LEVEL);
 
@@ -76,6 +79,24 @@ static uint32_t os_keys_get(uint8_t arg) {
     return 0;
 #endif
 }
+
+#ifdef CONFIG_RAINY75_RF_24G
+static uint32_t rf24g_active_get(uint8_t arg) {
+    ARG_UNUSED(arg);
+    return rf24g_is_enabled() ? 1u : 0u;
+}
+
+static void rf24g_active_set(uint8_t arg, uint32_t v) {
+    ARG_UNUSED(arg);
+    (void)rf24g_set_enabled(v != 0u);
+}
+
+static uint32_t rf24g_paired_get(uint8_t arg) {
+    ARG_UNUSED(arg);
+    uint32_t id = rf24g_get_pair_id();
+    return (id != 0u && id != 0xFFFFFFFFu) ? 1u : 0u;
+}
+#endif
 
 static void push(uint8_t i);
 
@@ -134,6 +155,17 @@ static const struct cfg_def table[CFG_ID_COUNT] = {
     [CFG_KB_SLEEP_ON_USB] = {.key = "kb.sleep_on_usb",
                              .type = CFG_BOOL,
                              .def = SLEEP_POLICY_ON_USB_DEFAULT},
+#ifdef CONFIG_RAINY75_RF_24G
+    [CFG_RF24G_ACTIVE] = {.key = "rf24g.active",
+                          .type = CFG_BOOL,
+                          .flags = CFG_F_PROXY,
+                          .get = rf24g_active_get,
+                          .set = rf24g_active_set},
+    [CFG_RF24G_PAIRED] = {.key = "rf24g.paired",
+                          .type = CFG_BOOL,
+                          .flags = CFG_F_RO | CFG_F_PROXY,
+                          .get = rf24g_paired_get},
+#endif
 };
 
 static uint32_t vals[CFG_ID_COUNT];

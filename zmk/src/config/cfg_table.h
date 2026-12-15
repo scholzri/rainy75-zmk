@@ -33,6 +33,10 @@ enum cfg_id {
     CFG_KB_OS_KEYS,
     CFG_KB_SLEEP_MIN,
     CFG_KB_SLEEP_ON_USB,
+#ifdef CONFIG_RAINY75_RF_24G
+    CFG_RF24G_ACTIVE,
+    CFG_RF24G_PAIRED,
+#endif
     CFG_ID_COUNT
 };
 
