@@ -282,6 +282,7 @@ def main():
     parser = argparse.ArgumentParser(description='Telink TLSR9511 OTA Flasher for Rainy 75')
     parser.add_argument('firmware', nargs='?', help='Firmware .bin file to flash')
     parser.add_argument('--version', action='store_true', help='Query current firmware version')
+    parser.add_argument('--stock-crc-file', help='Save the stock CRC before sending OTA start')
     parser.add_argument('--info', action='store_true', help='Show firmware file info only')
     parser.add_argument('--dry-run', action='store_true', help='Simulate OTA without sending')
     parser.add_argument('--force', action='store_true', help='Skip safety checks')
@@ -352,12 +353,22 @@ def main():
         flash_firmware(None, fw_data, dry_run=True)
     else:
         dev = open_device()
-        ver, crc = get_fw_version(dev)
-        if ver is not None:
-            print(f"  Device firmware: v0x{ver:08X}")
-
-        success = flash_firmware(dev, fw_data)
-        os.close(dev)
+        try:
+            ver, crc = get_fw_version(dev)
+            if ver is not None:
+                print(f"  Device firmware: v0x{ver:08X}")
+            if args.stock_crc_file:
+                if crc is None:
+                    sys.exit("No stock CRC response. OTA has not started.")
+                # The stock HID interface disappears when the bridge boots.
+                with open(args.stock_crc_file, 'x', encoding='ascii') as f:
+                    f.write(f"{crc:08x}\n")
+                    f.flush()
+                    os.fsync(f.fileno())
+                print(f"  Stock CRC: {crc:08x}")
+            success = flash_firmware(dev, fw_data)
+        finally:
+            os.close(dev)
         if not success:
             sys.exit(1)
 

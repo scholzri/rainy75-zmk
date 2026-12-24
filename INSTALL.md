@@ -39,11 +39,9 @@ and how to build it yourself.
 
 ## 1. Get the stock firmware image (so you can go back)
 
-You don't need to dump your own keyboard to be able to restore it — and you can't over
-USB anyway (the stock OTA protocol is **write-only**). What `restore_stock.sh` needs is
-the **stock firmware image**, which is the same for every unit of this model. Your
-per-device calibration + Bluetooth MAC live separately (flash `0xFE000`) and are never
-touched by a restore. Get the image one of two ways:
+Keep an independent fallback before you start. The stock USB updater cannot read flash.
+The installer can save your original firmware once the bridge boots, so that backup
+depends on a successful first stage. Choose one of the following options in advance.
 
 **Option A — extract it from the official updater (no special hardware).** The vendor
 ships firmware as a Windows updater `.exe` — a .NET app with the firmware embedded as a
@@ -88,11 +86,36 @@ What it does (all over USB, **no debugger**):
 
 1. OTA-flashes a small **bridge** firmware via the stock update protocol (runs from
    flash bank 1).
-2. The bridge writes the full **MCUboot + ZMK** image to `0x0` via a RAM trampoline,
-   then resets into ZMK.
+2. The bridge backs up your stock image before staging **MCUboot + ZMK**. It then
+   copies the staged image to `0x0` via a RAM trampoline and resets into ZMK.
 
-Takes ~1–2 minutes. When it's done the keyboard re-enumerates as `1d50:615e`
-("Rainy 75 Pro") and types immediately.
+After installation the keyboard re-enumerates as `1d50:615e` ("Rainy 75 Pro").
+The bridge shares that USB ID and reports the product name "Rainy 75 Bridge".
+
+### Automatic stock backup
+
+The installer records the CRC reported by stock before OTA. While the bridge runs
+in bank 1, the host reads the old firmware in bank 0 twice. If the bank switch
+cleared the first byte of the Telink boot marker, the host restores that byte in
+the copy. Both reads must match and the computed CRC must match both the image
+trailer and the original USB query.
+
+Save the printed path, `reverse/firmware/stock.XXXXXXXX/firmware_ota.bin`. Each
+install gets a private directory. Keep a copy outside the checkout. This contains
+only the stock firmware. Export any VIA settings or macros separately **before**
+installing. The backup excludes those, Bluetooth bonds, calibration and MAC.
+For a full flash dump use [SWS](docs/recovery.md).
+
+If backup fails, the installer stops before staging ZMK, even with `-y` or
+`--no-verify`. If the bridge is still running, fix the error and retry with the
+printed directory (including its original `stock.crc`). This repeats the backup
+checks and skips the OTA step. An existing, different backup is never overwritten.
+
+```bash
+./install_zmk.sh --resume reverse/firmware/stock.XXXXXXXX
+```
+
+### Installer options
 
 Non-interactive / custom images:
 ```bash
@@ -106,11 +129,12 @@ If `/dev/ttyACM0` is taken or the port differs, set `SERIAL_PORT=/dev/ttyACM1 ./
 
 ## 3. Go back to stock  (`./restore_stock.sh`)
 
-Needs the stock image from [section 1](#1-back-up-your-stock-firmware-do-not-skip) at
-`reverse/firmware/firmware_ota.bin`:
+Use the printed path to restore the saved version, or supply an image from
+[section 1](#1-get-the-stock-firmware-image-so-you-can-go-back).
 
 ```bash
-./restore_stock.sh                       # interactive
+./restore_stock.sh reverse/firmware/stock.XXXXXXXX/firmware_ota.bin  # use your actual path
+./restore_stock.sh                       # uses reverse/firmware/firmware_ota.bin
 ./restore_stock.sh -y                     # non-interactive
 ./restore_stock.sh path/to/firmware.bin   # custom image
 ```

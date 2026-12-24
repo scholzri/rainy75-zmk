@@ -126,9 +126,9 @@ read on their own.
 
 | I want to… | How |
 |------------|-----|
-| **Install this ZMK firmware** | `./install_zmk.sh` — two-stage OTA → mcumgr, no debugger. Full guide: [INSTALL.md](INSTALL.md). |
+| **Install this ZMK firmware** | `./install_zmk.sh` — two-stage OTA → mcumgr with an [automatic stock backup](INSTALL.md#automatic-stock-backup). |
 | **Use it — controls, Bluetooth, Studio** | [docs/usage.md](docs/usage.md) — Fn-layer, BT profiles + reset, live keymap editing via ZMK Studio. |
-| **Go back to stock** | `./restore_stock.sh` — see [INSTALL.md](INSTALL.md#3-go-back-to-stock). |
+| **Go back to stock** | `./restore_stock.sh <saved-image>` — see [INSTALL.md](INSTALL.md#3-go-back-to-stock). |
 | **Change lighting and keyboard settings** | The [config page](https://scholzri.github.io/rainy75-zmk/config/) (Chrome or Edge, over USB or Bluetooth) or `rainy75_cfg.py`: [docs/config.md](docs/config.md). To run the page yourself, offline or from your clone: [docs/config.md#offline](docs/config.md#offline); try it without a keyboard with [`?demo`](https://scholzri.github.io/rainy75-zmk/config/?demo). |
 | **Build from source** | `./build.sh -a --iso` (or `--ansi`; Zephyr SDK 0.17.0 + west). See [INSTALL.md](INSTALL.md#4-build-from-source). |
 | **Recover a bricked board** | Telink burning board over the SWS pads — [docs/recovery.md](docs/recovery.md). |
