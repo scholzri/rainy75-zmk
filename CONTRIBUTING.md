@@ -39,7 +39,7 @@ Build and test:
 ./zmk/src/sleep/tests/run_host_tests.sh         # host unit tests: sleep trigger (kb.sleep_min, USB host)
 ./zmk/src/ble_open_profile/tests/run_host_tests.sh   # host unit tests: open profile timeout
 ./zmk/drivers/bluetooth/openll/tests/run_host_tests.sh   # host unit tests: open BLE link layer
-(cd reverse/tools && python3 -m unittest test_rainy75_cfg test_rainy75_dfu test_rainy75_rgb test_openll_stats test_ble_adv_report)
+(cd reverse/tools && python3 -m unittest test_rainy75_cfg test_rainy75_dfu test_rainy75_rgb test_openll_stats test_ble_adv_report test_backup_stock)
 node web/config/test-node.mjs                   # config page, all but the UI (Node 18 or later)
 ```
 

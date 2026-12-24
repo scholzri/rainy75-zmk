@@ -611,6 +611,8 @@ def main():
                         help='Serial port of the keyboard (required for --read and writes)')
     parser.add_argument('--no-verify', action='store_true',
                         help='Skip read-back verification')
+    parser.add_argument('--backup-stock', metavar='DIR',
+                        help='Back up bank 0 through the bridge before staging ZMK')
     parser.add_argument('--info', action='store_true',
                         help='Show firmware info only')
     parser.add_argument('--read', nargs=2, metavar=('OFFSET', 'LENGTH'),
@@ -618,6 +620,8 @@ def main():
     parser.add_argument('-y', '--yes', action='store_true',
                         help='Skip confirmation prompt')
     args = parser.parse_args()
+    if args.backup_stock and (args.read or args.info or not args.firmware):
+        parser.error("--backup-stock requires a firmware write")
     if (args.read or (args.firmware and not args.info)) and not args.port:
         parser.error("--port is required: name the keyboard's serial device "
                      "(e.g. /dev/ttyACM0, /dev/cu.usbmodem...)")
@@ -676,6 +680,15 @@ def main():
             return
 
     # Connect and restore
+    if args.backup_stock:
+        from backup_stock import backup_stock
+        from rainy75_rgb import sysfs_interface, sysfs_product
+
+        # Bridge and ZMK share a VID:PID. Never resume on ZMK or a guessed tty.
+        port = os.path.realpath(args.port)
+        if sysfs_product(port) != "Rainy 75 Bridge" or sysfs_interface(port) != 0:
+            sys.exit(f"Expected Rainy 75 Bridge interface 0 on {port}. Check --port.")
+
     client = SMPClient(args.port)
     print(f"\nOpening {args.port}...")
     client.open()
@@ -689,6 +702,13 @@ def main():
             print("Is the keyboard running ZMK with CONFIG_FLASH_MGMT=y?")
             sys.exit(1)
         print(f"  Connected. Flash[0:4] = {data.hex()}")
+
+        if args.backup_stock:
+            # Use this same open connection for the backup and the subsequent write.
+            try:
+                backup_stock(client, args.backup_stock)
+            except (OSError, ValueError) as e:
+                sys.exit(f"Stock backup failed: {e}. ZMK staging has not started.")
 
         success = restore_firmware(client, fw_data, verify=not args.no_verify)
 

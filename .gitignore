@@ -61,6 +61,7 @@ reverse/analysis/
 reverse/scripts/
 # Extracted / OTA stock firmware binaries + firmware-derived dumps (proprietary)
 reverse/firmware/*.bin
+reverse/firmware/stock.*/
 reverse/resource_param_128K.bin
 hidden_layers_dump.bin
 # Telink BLE controller blob — confidential/NDA, NOT redistributable.

@@ -2,8 +2,9 @@
 
 If a bad flash leaves the keyboard unresponsive (no USB enumeration, no DFU), the only
 way back is the hardware **SWS** (Single-Wire Slave) debug interface with a Telink
-burning board. This also is the only way to **read** the flash out (the USB OTA protocol
-is write-only).
+burning board. SWS is also needed for a **full** flash dump. The stock USB OTA
+protocol is write-only. During [installation](../INSTALL.md#automatic-stock-backup)
+the bridge can read the original firmware before bank 0 is erased.
 
 > This requires opening the keyboard and a Telink programmer. It's straightforward
 > (3 wires) but it's hardware work — take your time.

@@ -340,4 +340,8 @@ All keyboard HID interfaces probed for hidden/undocumented commands.
 - CRC-16/MODBUS checksum before end marker (for write commands)
 - Addresses are direct Telink B91 SRAM (`0x8007xxxx`–`0x8008xxxx`) or flash (`0x0`)
 
-**Conclusion:** USB HID firmware dump is **not possible on the standard Rainy 75 firmware** — OTA is write-only. The WOB driver's device table includes our keyboard for Protocol C, but the firmware has no handler for Interface 3 input reports. Likely the Protocol C handler was planned but not shipped in the current firmware (version 0x00000000). SWS via Burning EVK remains the only path for reading flash contents on the standard model.
+**Conclusion:** USB HID firmware dump is **not possible on the standard Rainy 75 firmware** — OTA is write-only. The WOB driver's device table includes our keyboard for Protocol C, but the firmware has no handler for Interface 3 input reports. Likely the Protocol C handler was planned but not shipped in the current firmware (version 0x00000000).
+
+Once the OTA bridge is running in bank 1, the [installer](../INSTALL.md#automatic-stock-backup)
+uses its CDC flash management service to read the old image from bank 0.
+Reading the entire flash, including calibration and MAC, still requires SWS.
